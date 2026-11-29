@@ -63,10 +63,9 @@
     "tsx": "^4.23.13",
     "typescript": "^5.4.0",
     "undici": "^6.29.1",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
   },
   "overrides": {
-    "tinypool": "^2.1.2",
     "minimatch": {
       "brace-expansion": "^2.1.7"
     },
