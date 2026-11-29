@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.32.0 — 2026-11-29
+
+### Breaking Changes
+- require Node 20, drop Node 18 from the test matrix
+
+### Bug Fixes
+- **deps:** scope brace-expansion and minimatch overrides by parent so npm 10 lockfile stays in sync
+- **deps:** bump vitest to 3.2.7 and undici to 6.29.1, override vulnerable transitives
+
+### Docs
+- **readme:** node badge to 20+
+
 ## v0.31.1 — 2026-11-26
 
 ### Docs
