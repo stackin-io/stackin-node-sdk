@@ -4,7 +4,7 @@
 
 **Integrate once. Issue everywhere.**
 
-[![Node](https://img.shields.io/badge/node-18%2B-blue?style=flat-square)](package.json)
+[![Node](https://img.shields.io/badge/node-20%2B-blue?style=flat-square)](package.json)
 [![npm](https://img.shields.io/npm/v/@stackin-io/stackin-node-sdk?style=flat-square)](https://www.npmjs.com/package/@stackin-io/stackin-node-sdk)
 [![License](https://img.shields.io/badge/license-MIT-informational?style=flat-square)](https://github.com/stackin-io/stackin-node-sdk)
 
