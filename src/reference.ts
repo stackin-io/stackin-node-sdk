@@ -6,7 +6,7 @@ import {
   ibsCbsBody,
 } from "./ibs-cbs";
 import { segment } from "./segment";
-import type { NbsSuggestions } from "./types";
+import type { DocumentType, NbsSuggestions } from "./types";
 
 export { segment };
 
@@ -56,6 +56,13 @@ function searchParams(
   if (query.limit !== undefined) params.limit = String(query.limit);
   if (query.offset !== undefined) params.offset = String(query.offset);
   return params;
+}
+
+function countrySegment(code: string): string {
+  if (typeof code !== "string" || code.length !== 2) {
+    throw new ValidationError("code must be a two-letter country code");
+  }
+  return segment(code.toUpperCase());
 }
 
 type Call = (
@@ -179,6 +186,58 @@ export class FiscalReference extends Client {
     if (options.state !== undefined) query.state = options.state.toUpperCase();
 
     return this.requestList("GET", "/cities", { query });
+  }
+
+  /**
+   * Every country a company can be registered under, with the fiscal
+   * documents Stackin issues there. A plain list.
+   */
+  async countries(): Promise<Array<Record<string, unknown>>> {
+    return this.requestList("GET", "/countries");
+  }
+
+  /** A country's states or provinces, by its two-letter code. A plain list. */
+  async subdivisions(code: string): Promise<Array<Record<string, unknown>>> {
+    return this.requestList(
+      "GET",
+      `/countries/${countrySegment(code)}/subdivisions`
+    );
+  }
+
+  /**
+   * The company fiscal fields of a country: what fiscalFields on
+   * Company.update takes, with labels, types and options. A plain list.
+   */
+  async fiscalFields(code: string): Promise<Array<Record<string, unknown>>> {
+    return this.requestList(
+      "GET",
+      `/countries/${countrySegment(code)}/fiscal-fields`
+    );
+  }
+
+  /** The per-item fields of a document type (nfe or nfse). A plain list. */
+  async itemFields(
+    documentType: DocumentType | string
+  ): Promise<Array<Record<string, unknown>>> {
+    return this.requestList(
+      "GET",
+      `/document-types/${segment(documentType)}/item-fields`
+    );
+  }
+
+  /**
+   * The street, neighbourhood, IBGE city code and state one CEP names.
+   *
+   * A mask (01310-100) is stripped; anything but 8 digits is a
+   * ValidationError here. An unknown CEP is an APIError 404: type the
+   * address by hand.
+   */
+  async postalCode(cep: string): Promise<Record<string, unknown>> {
+    const digits = String(cep ?? "").replace(/[\s.-]/g, "");
+    if (!/^[0-9]{8}$/.test(digits)) {
+      throw new ValidationError("cep must have 8 digits");
+    }
+    return this.request("GET", `/postal-codes/${digits}`);
   }
 
   /**

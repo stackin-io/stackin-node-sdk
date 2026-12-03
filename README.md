@@ -511,6 +511,16 @@ dashboard; any other key is a `ValidationError`. `fiscalFields` (`taxRegime`
 OAuth token needs `company:write` (`InsufficientPermissionError` without it); a
 503 means the city could not be checked right now and nothing was written.
 
+### Reading the issuer
+
+```ts
+const profile = await company.nfseProfile({ serviceCode: "1.07", competenceDate: "2026-12-01" });
+const counters = await company.documentCounters(); // next number per document type and série
+const apps = await company.connectedApps();        // apps authorized on the company, their scopes and expiry
+```
+
+`nfseProfile()` says which NFS-e fields and settings the company may fill; `serviceCode` defaults to the company's and `competenceDate` (`YYYY-MM-DD`) to today in its city. `documentCounters()` and `connectedApps()` answer plain lists. Who approved an app is dashboard-only. On an OAuth credential all three need `invoice:read`.
+
 ## Suggesting a classification
 
 ```ts
@@ -596,6 +606,19 @@ const xml = await client.receivedXml("352601000000000000005500100000000110000000
 
 Only a document the SEFAZ released in full has an XML. A summary answers `ReceivedXmlNotAvailableError` (409, `code` `RECEIVED_XML_NOT_AVAILABLE`): manifest it with `manifest()` and read again. Reading is never billed; a 402 is a `PaymentRequiredError` with `code` `RECEIVED_PAYMENT_REQUIRED`.
 
+### Reading the issued XML, and a received document up close
+
+```ts
+const xml = await client.xml("ACCESS_KEY...", { documentType: DocumentType.NFE });
+// string: the nfeProc (NF-e) or what the ADN returned (NFS-e), read from what was stored
+
+const stats = await client.receivedStats({ days: 90 });   // 1 to 365, default 30
+const detail = await client.receivedDetail("RECEIVED_ID");   // the id received() lists
+const danfe = await client.receivedPdf("RECEIVED_ID");         // Uint8Array
+```
+
+`xml()` needs the `documentType`, like `pdf()`, and never calls the authorizer. `receivedDetail()` and `receivedPdf()` take the `id` that `received()` returns, not the access key; the PDF is a 404 `APIError` until the full document arrived, and a 402 is a `PaymentRequiredError`. On an OAuth credential all of them need `invoice:read`.
+
 ## Looking up a code, or who a CNPJ belongs to
 
 Two more clients, for the tables an issuer reads while filling a document. Neither writes anything.
@@ -631,6 +654,18 @@ console.log(found.operation_variants?.free_abroad);
 ```ts
 await ref.cities("santa rita", { state: "SP" }); // [{ country: "BR", code: "...", name: "...", state: "SP" }]
 ```
+
+The reference data behind the dashboard's forms is on the same client, all plain lists but the CEP:
+
+```ts
+await ref.countries();                         // countries a company can be registered under
+await ref.subdivisions("BR");                  // that country's states
+await ref.fiscalFields("BR");                  // what Company.update's fiscalFields takes
+await ref.itemFields("nfse");                  // the per-item fields of nfe or nfse
+await ref.postalCode("01310-100");             // street, neighbourhood, IBGE city code, state
+```
+
+`postalCode()` strips a mask and refuses anything but 8 digits locally; an unknown CEP is an `APIError` 404, so type the address by hand.
 
 `metadata` comes back as the API sends it and differs per kind: `utrib` on an NCM, `ncm_code` on a CEST, `tax_type` on a CST, `null` on an ISS service.
 
@@ -781,6 +816,47 @@ The secret signs every delivery and is not returned again, so keep it. An `https
 URL, the secret's length and the event names are checked locally; the API also
 refuses a URL that points at a private network. On an OAuth credential every call
 needs `webhook:manage`. `company` works here as on `Invoice`, on the client or per call.
+
+## Integrations
+
+`Integrations` reads what a connector reported about the platform accounts it serves. It is read only.
+
+```ts
+import { Integrations } from "@stackin-io/stackin-node-sdk";
+
+const integrations = new Integrations({ apiKey: "..." });
+
+const all = await integrations.list();                       // plain list, uninstalled ones included
+const one = await integrations.get(String(all[0].id));
+const page = await integrations.orders(String(one.id), { status: "authorized", page: 1, perPage: 20 });
+const requests = await integrations.dataRequests(String(one.id)); // personal-data requests, newest first
+```
+
+`orders()` pages by `page` (1 to 10000) and `perPage` (1 to 100), not `limit`/`offset`, most recently updated first. Only the credential's own environment is listed, and an id the company does not have is an `APIError` 404. On an OAuth credential every call needs `integration:read`; `company` works as on `Invoice`.
+
+## The user behind a connected app
+
+`Me` reads the person who approved an OAuth token: their profile, the account they bill on and their notifications. **Connected app only**: an API key belongs to a company, not a person, so every call answers a 403 `APIError` whose `detail` carries `user_required`; a token without the scope gets `insufficient_scope`.
+
+```ts
+import { Me } from "@stackin-io/stackin-node-sdk";
+
+const me = new Me({ apiKey: oauthAccessToken });
+
+await me.profile();                  // id, e-mail, name, language
+await me.account();                  // the account, its balance, the companies it pays for
+await me.usage();                    // the plan and how much of it is used
+await me.usageDetails();             // by company and day
+await me.plans();                    // plain list
+await me.creditPacks();              // plain list
+await me.creditTransactions({ type: "purchase", companyId: "...", since: new Date("2026-12-01"), limit: 20 });
+
+const inbox = await me.notifications({ limit: 20 });   // unread first, 1 to 100
+await me.markNotificationRead("NOTIFICATION_ID");      // 404 when the inbox does not show it
+await me.markAllNotificationsRead();
+```
+
+The answers cover only the companies the token was granted, and no `company` is named. `profile()` and `account()` need `account:read`, the usage, plans, ledger and credit packs `billing:read`, the notifications `notifications`. The ledger is empty unless the user owns the account.
 
 ## One credential, several companies
 

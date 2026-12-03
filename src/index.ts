@@ -28,7 +28,16 @@ export type {
 export { Webhooks, WEBHOOK_EVENTS } from "./webhooks";
 export type { WebhookEndpoint, WebhookEvent } from "./webhooks";
 export { Company } from "./company";
-export type { CompanyAddress, CompanyUpdate, FiscalFields } from "./company";
+export type {
+  CompanyAddress,
+  CompanyUpdate,
+  FiscalFields,
+  NfseProfileQuery,
+} from "./company";
+export { Integrations } from "./integrations";
+export type { OrderQuery } from "./integrations";
+export { Me } from "./me";
+export type { CreditTransactionQuery, NotificationQuery } from "./me";
 export { FiscalReference, Kind, KINDS } from "./reference";
 export type { SearchQuery } from "./reference";
 export type {
