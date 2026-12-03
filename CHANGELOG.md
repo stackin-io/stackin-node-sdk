@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.33.0 — 2026-12-03
+
+### Features
+- **webhooks:** update the events of an endpoint (#73) (#74)
+
+### Bug Fixes
+- **deps:** bump vitest to 4.1.12 (CVE-2026-112949, CVE-2026-84373) (#72)
+
 ## v0.32.0 — 2026-11-29
 
 ### Breaking Changes
