@@ -34,6 +34,8 @@ export type {
   FiscalFields,
   NfseProfileQuery,
 } from "./company";
+export { Integrations } from "./integrations";
+export type { OrderQuery } from "./integrations";
 export { FiscalReference, Kind, KINDS } from "./reference";
 export type { SearchQuery } from "./reference";
 export type {

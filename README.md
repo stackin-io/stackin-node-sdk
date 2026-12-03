@@ -817,6 +817,23 @@ URL, the secret's length and the event names are checked locally; the API also
 refuses a URL that points at a private network. On an OAuth credential every call
 needs `webhook:manage`. `company` works here as on `Invoice`, on the client or per call.
 
+## Integrations
+
+`Integrations` reads what a connector reported about the platform accounts it serves. It is read only.
+
+```ts
+import { Integrations } from "@stackin-io/stackin-node-sdk";
+
+const integrations = new Integrations({ apiKey: "..." });
+
+const all = await integrations.list();                       // plain list, uninstalled ones included
+const one = await integrations.get(String(all[0].id));
+const page = await integrations.orders(String(one.id), { status: "authorized", page: 1, perPage: 20 });
+const requests = await integrations.dataRequests(String(one.id)); // personal-data requests, newest first
+```
+
+`orders()` pages by `page` (1 to 10000) and `perPage` (1 to 100), not `limit`/`offset`, most recently updated first. Only the credential's own environment is listed, and an id the company does not have is an `APIError` 404. On an OAuth credential every call needs `integration:read`; `company` works as on `Invoice`.
+
 ## One credential, several companies
 
 An API key is one company and needs nothing here. A credential that covers several companies (an OAuth connection) has to say which one each call acts on, by company id (UUID) or CNPJ — punctuation is ignored. Set it on the client, or per call; the call's wins. It goes out as the `X-Stackin-Company` header, on every request, lookups included. Unset, no header is sent and the request is exactly what it was before.
