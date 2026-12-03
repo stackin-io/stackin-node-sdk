@@ -655,6 +655,18 @@ console.log(found.operation_variants?.free_abroad);
 await ref.cities("santa rita", { state: "SP" }); // [{ country: "BR", code: "...", name: "...", state: "SP" }]
 ```
 
+The reference data behind the dashboard's forms is on the same client, all plain lists but the CEP:
+
+```ts
+await ref.countries();                         // countries a company can be registered under
+await ref.subdivisions("BR");                  // that country's states
+await ref.fiscalFields("BR");                  // what Company.update's fiscalFields takes
+await ref.itemFields("nfse");                  // the per-item fields of nfe or nfse
+await ref.postalCode("01310-100");             // street, neighbourhood, IBGE city code, state
+```
+
+`postalCode()` strips a mask and refuses anything but 8 digits locally; an unknown CEP is an `APIError` 404, so type the address by hand.
+
 `metadata` comes back as the API sends it and differs per kind: `utrib` on an NCM, `ncm_code` on a CEST, `tax_type` on a CST, `null` on an ISS service.
 
 Three things worth knowing before you loop:
