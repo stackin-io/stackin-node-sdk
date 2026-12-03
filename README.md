@@ -511,6 +511,16 @@ dashboard; any other key is a `ValidationError`. `fiscalFields` (`taxRegime`
 OAuth token needs `company:write` (`InsufficientPermissionError` without it); a
 503 means the city could not be checked right now and nothing was written.
 
+### Reading the issuer
+
+```ts
+const profile = await company.nfseProfile({ serviceCode: "1.07", competenceDate: "2026-12-01" });
+const counters = await company.documentCounters(); // next number per document type and série
+const apps = await company.connectedApps();        // apps authorized on the company, their scopes and expiry
+```
+
+`nfseProfile()` says which NFS-e fields and settings the company may fill; `serviceCode` defaults to the company's and `competenceDate` (`YYYY-MM-DD`) to today in its city. `documentCounters()` and `connectedApps()` answer plain lists. Who approved an app is dashboard-only. On an OAuth credential all three need `invoice:read`.
+
 ## Suggesting a classification
 
 ```ts

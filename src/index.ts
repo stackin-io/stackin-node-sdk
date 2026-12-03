@@ -28,7 +28,12 @@ export type {
 export { Webhooks, WEBHOOK_EVENTS } from "./webhooks";
 export type { WebhookEndpoint, WebhookEvent } from "./webhooks";
 export { Company } from "./company";
-export type { CompanyAddress, CompanyUpdate, FiscalFields } from "./company";
+export type {
+  CompanyAddress,
+  CompanyUpdate,
+  FiscalFields,
+  NfseProfileQuery,
+} from "./company";
 export { FiscalReference, Kind, KINDS } from "./reference";
 export type { SearchQuery } from "./reference";
 export type {

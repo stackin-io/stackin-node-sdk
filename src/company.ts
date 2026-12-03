@@ -1,9 +1,9 @@
 /**
- * The issuer itself: PATCH /company.
+ * The issuer itself: PATCH /company and the reads around it.
  *
- * Fixes what Invoice.readiness() reports missing. Reading stays
- * Invoice.readiness(); this client only writes. Company data, so update
- * takes company for one call over the client's own.
+ * Fixes what Invoice.readiness() reports missing; readiness itself
+ * stays Invoice.readiness(). Company data, so every method takes
+ * company for one call over the client's own.
  */
 import { Client, CompanyOption } from "./client";
 import { ValidationError } from "./errors";
@@ -204,6 +204,17 @@ function refuseUnknown(
   }
 }
 
+/** What nfseProfile narrows by; both are left to the API's defaults. */
+export interface NfseProfileQuery extends CompanyOption {
+  /** LC 116 service code: six digits, or 1.07 / 1.03.02. Default: the company's. */
+  serviceCode?: string;
+  /** YYYY-MM-DD. Default: today in the company's city. */
+  competenceDate?: string;
+}
+
+const SERVICE_CODE = /^(\d{6}|\d{1,2}\.\d{1,2}(\.\d{1,2})?)$/;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
 /** Client for the issuer's own address and fiscal fields. */
 export class Company extends Client {
   /**
@@ -227,6 +238,63 @@ export class Company extends Client {
   ): Promise<Record<string, unknown>> {
     return this.request("PATCH", "/company", {
       body: companyBody(changes),
+      company: options.company,
+    });
+  }
+
+  /**
+   * Which NFS-e request fields and company settings this company may
+   * fill, in the credential's environment, from the checks an issuance
+   * runs. serviceCode defaults to the company's and competenceDate to
+   * today in the company's city; a malformed one is a ValidationError
+   * here. Needs invoice:read on an OAuth credential.
+   */
+  async nfseProfile(
+    options: NfseProfileQuery = {}
+  ): Promise<Record<string, unknown>> {
+    const query: Record<string, string> = {};
+    if (options.serviceCode !== undefined) {
+      if (!SERVICE_CODE.test(options.serviceCode)) {
+        throw new ValidationError(
+          "serviceCode must be six digits or an item.subitem such as 1.07"
+        );
+      }
+      query.service_code = options.serviceCode;
+    }
+    if (options.competenceDate !== undefined) {
+      if (!ISO_DATE.test(options.competenceDate)) {
+        throw new ValidationError("competenceDate must be YYYY-MM-DD");
+      }
+      query.competence_date = options.competenceDate;
+    }
+    return this.request("GET", "/company/nfse-profile", {
+      query,
+      company: options.company,
+    });
+  }
+
+  /**
+   * Where the automatic numbering stands: one row per document type and
+   * série with the number the next document takes. A plain list.
+   */
+  async documentCounters(
+    options: CompanyOption = {}
+  ): Promise<Array<Record<string, unknown>>> {
+    return this.requestList("GET", "/company/document-counters", {
+      company: options.company,
+    });
+  }
+
+  /**
+   * The apps authorized on this company in the credential's
+   * environment, with their scopes and expiry. Who approved each one is
+   * dashboard-only. A plain list; needs invoice:read on an OAuth
+   * credential.
+   */
+  async connectedApps(
+    options: CompanyOption = {}
+  ): Promise<Array<Record<string, unknown>>> {
+    return this.requestList("GET", "/company/connected-apps", {
       company: options.company,
     });
   }
