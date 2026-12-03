@@ -36,6 +36,8 @@ export type {
 } from "./company";
 export { Integrations } from "./integrations";
 export type { OrderQuery } from "./integrations";
+export { Me } from "./me";
+export type { CreditTransactionQuery, NotificationQuery } from "./me";
 export { FiscalReference, Kind, KINDS } from "./reference";
 export type { SearchQuery } from "./reference";
 export type {

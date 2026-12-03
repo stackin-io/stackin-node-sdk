@@ -834,6 +834,30 @@ const requests = await integrations.dataRequests(String(one.id)); // personal-da
 
 `orders()` pages by `page` (1 to 10000) and `perPage` (1 to 100), not `limit`/`offset`, most recently updated first. Only the credential's own environment is listed, and an id the company does not have is an `APIError` 404. On an OAuth credential every call needs `integration:read`; `company` works as on `Invoice`.
 
+## The user behind a connected app
+
+`Me` reads the person who approved an OAuth token: their profile, the account they bill on and their notifications. **Connected app only**: an API key belongs to a company, not a person, so every call answers a 403 `APIError` whose `detail` carries `user_required`; a token without the scope gets `insufficient_scope`.
+
+```ts
+import { Me } from "@stackin-io/stackin-node-sdk";
+
+const me = new Me({ apiKey: oauthAccessToken });
+
+await me.profile();                  // id, e-mail, name, language
+await me.account();                  // the account, its balance, the companies it pays for
+await me.usage();                    // the plan and how much of it is used
+await me.usageDetails();             // by company and day
+await me.plans();                    // plain list
+await me.creditPacks();              // plain list
+await me.creditTransactions({ type: "purchase", companyId: "...", since: new Date("2026-12-01"), limit: 20 });
+
+const inbox = await me.notifications({ limit: 20 });   // unread first, 1 to 100
+await me.markNotificationRead("NOTIFICATION_ID");      // 404 when the inbox does not show it
+await me.markAllNotificationsRead();
+```
+
+The answers cover only the companies the token was granted, and no `company` is named. `profile()` and `account()` need `account:read`, the usage, plans, ledger and credit packs `billing:read`, the notifications `notifications`. The ledger is empty unless the user owns the account.
+
 ## One credential, several companies
 
 An API key is one company and needs nothing here. A credential that covers several companies (an OAuth connection) has to say which one each call acts on, by company id (UUID) or CNPJ — punctuation is ignored. Set it on the client, or per call; the call's wins. It goes out as the `X-Stackin-Company` header, on every request, lookups included. Unset, no header is sent and the request is exactly what it was before.
