@@ -180,6 +180,82 @@ describe("Webhooks.delete", () => {
   });
 });
 
+describe("Webhooks.updateEvents", () => {
+  it("patches the events and returns the endpoint", async () => {
+    const reply = {
+      id: ENDPOINT_ID,
+      url: "https://shop.example/hook",
+      events: ["invoice.rejected"],
+      environment: "production",
+      is_active: true,
+      created_at: "2026-12-01T10:00:00Z",
+    };
+    const result = await hooks(200, reply, "acme").updateEvents(ENDPOINT_ID, [
+      "invoice.rejected",
+    ]);
+
+    expect(calls[0].method).toBe("PATCH");
+    expect(calls[0].url).toBe(`${BASE}/webhooks/${ENDPOINT_ID}`);
+    expect(calls[0].body).toEqual({ events: ["invoice.rejected"] });
+    expect(calls[0].headers[COMPANY_HEADER]).toBe("acme");
+    expect(result).toEqual(reply);
+  });
+
+  it("takes the company per call", async () => {
+    await hooks().updateEvents(ENDPOINT_ID, ["invoice.authorized"], {
+      company: "beta",
+    });
+    expect(calls[0].headers[COMPANY_HEADER]).toBe("beta");
+  });
+
+  it("refuses an unknown event, naming the known ones", async () => {
+    await expect(
+      hooks().updateEvents(ENDPOINT_ID, ["invoice.authorized", "invoice.paid"])
+    ).rejects.toThrow(
+      /unknown events: invoice\.paid\. Known: invoice\.authorized/
+    );
+    expect(calls).toHaveLength(0);
+  });
+
+  it("refuses events that are not a list", async () => {
+    await expect(
+      hooks().updateEvents(
+        ENDPOINT_ID,
+        "invoice.authorized" as unknown as string[]
+      )
+    ).rejects.toThrow(ValidationError);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("keeps the id one path segment and refuses dot segments", async () => {
+    await hooks().updateEvents("a/b", []);
+    expect(calls[0].url).toBe(`${BASE}/webhooks/a%2Fb`);
+
+    await expect(hooks().updateEvents("..", [])).rejects.toThrow(
+      ValidationError
+    );
+    expect(calls).toHaveLength(1);
+  });
+
+  it("maps a 404 to an APIError", async () => {
+    const failure = hooks(404, { detail: "webhook not found" }).updateEvents(
+      ENDPOINT_ID,
+      ["invoice.authorized"]
+    );
+    await expect(failure).rejects.toBeInstanceOf(APIError);
+    await expect(failure).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  it("maps a 422 to an APIError", async () => {
+    const failure = hooks(422, { detail: "unknown event" }).updateEvents(
+      ENDPOINT_ID,
+      ["invoice.authorized"]
+    );
+    await expect(failure).rejects.toBeInstanceOf(APIError);
+    await expect(failure).rejects.toMatchObject({ statusCode: 422 });
+  });
+});
+
 describe("Webhooks.deliveries", () => {
   it("reads a page", async () => {
     const reply = { items: [], total: 0 };

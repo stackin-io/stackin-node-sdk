@@ -36,6 +36,22 @@ export interface WebhookEndpoint extends CompanyOption {
   events?: readonly string[];
 }
 
+function checkedEvents(events: readonly string[]): string[] {
+  if (!Array.isArray(events)) {
+    throw new ValidationError("events must be a list of event names");
+  }
+  const known: readonly string[] = WEBHOOK_EVENTS;
+  const unknown = [
+    ...new Set(events.filter((event) => !known.includes(event))),
+  ].sort();
+  if (unknown.length > 0) {
+    throw new ValidationError(
+      `unknown events: ${unknown.join(", ")}. Known: ${known.join(", ")}`
+    );
+  }
+  return [...events];
+}
+
 /** Client for the company's webhook endpoints. */
 export class Webhooks extends Client {
   /**
@@ -62,19 +78,7 @@ export class Webhooks extends Client {
 
     const body: Record<string, unknown> = { url, secret: endpoint.secret };
     if (endpoint.events !== undefined) {
-      if (!Array.isArray(endpoint.events)) {
-        throw new ValidationError("events must be a list of event names");
-      }
-      const known: readonly string[] = WEBHOOK_EVENTS;
-      const unknown = [
-        ...new Set(endpoint.events.filter((event) => !known.includes(event))),
-      ].sort();
-      if (unknown.length > 0) {
-        throw new ValidationError(
-          `unknown events: ${unknown.join(", ")}. Known: ${known.join(", ")}`
-        );
-      }
-      body.events = [...endpoint.events];
+      body.events = checkedEvents(endpoint.events);
     }
 
     return this.request("POST", "/webhooks", {
@@ -91,6 +95,23 @@ export class Webhooks extends Client {
     options: CompanyOption = {}
   ): Promise<Array<Record<string, unknown>>> {
     return this.requestList("GET", "/webhooks", { company: options.company });
+  }
+
+  /**
+   * Replaces the events an active endpoint receives, keeping the
+   * deliveries already queued. Returns the endpoint, without its secret.
+   * An unknown or inactive id is an APIError 404.
+   */
+  async updateEvents(
+    endpointId: string,
+    events: readonly string[],
+    options: CompanyOption = {}
+  ): Promise<Record<string, unknown>> {
+    const body = { events: checkedEvents(events) };
+    return this.request("PATCH", `/webhooks/${segment(endpointId)}`, {
+      body,
+      company: options.company,
+    });
   }
 
   /**
