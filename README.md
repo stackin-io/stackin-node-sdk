@@ -596,6 +596,19 @@ const xml = await client.receivedXml("352601000000000000005500100000000110000000
 
 Only a document the SEFAZ released in full has an XML. A summary answers `ReceivedXmlNotAvailableError` (409, `code` `RECEIVED_XML_NOT_AVAILABLE`): manifest it with `manifest()` and read again. Reading is never billed; a 402 is a `PaymentRequiredError` with `code` `RECEIVED_PAYMENT_REQUIRED`.
 
+### Reading the issued XML, and a received document up close
+
+```ts
+const xml = await client.xml("ACCESS_KEY...", { documentType: DocumentType.NFE });
+// string: the nfeProc (NF-e) or what the ADN returned (NFS-e), read from what was stored
+
+const stats = await client.receivedStats({ days: 90 });   // 1 to 365, default 30
+const detail = await client.receivedDetail("RECEIVED_ID");   // the id received() lists
+const danfe = await client.receivedPdf("RECEIVED_ID");         // Uint8Array
+```
+
+`xml()` needs the `documentType`, like `pdf()`, and never calls the authorizer. `receivedDetail()` and `receivedPdf()` take the `id` that `received()` returns, not the access key; the PDF is a 404 `APIError` until the full document arrived, and a 402 is a `PaymentRequiredError`. On an OAuth credential all of them need `invoice:read`.
+
 ## Looking up a code, or who a CNPJ belongs to
 
 Two more clients, for the tables an issuer reads while filling a document. Neither writes anything.

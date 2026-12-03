@@ -1316,6 +1316,92 @@ export class Invoice extends Client {
   }
 
   /**
+   * The authorized XML of a document this company issued, as text.
+   *
+   * An NF-e is its nfeProc when the SEFAZ answer was kept, else the
+   * signed NF-e; an NFS-e is what the national ADN returned. Read from
+   * what was stored: the authorizer is not called. Unlike pdf(), the
+   * API requires documentType here as well. An unknown key is an
+   * APIError 404.
+   */
+  async xml(
+    accessKey: string,
+    options: { documentType: DocumentType } & CompanyOption
+  ): Promise<string> {
+    requireOneOf("documentType", options?.documentType, DocumentType);
+    const response = await this.send(
+      "GET",
+      `/invoices/${segment(accessKey)}/xml`,
+      {
+        query: { document_type: options.documentType },
+        company: options.company,
+      }
+    );
+    return response.text();
+  }
+
+  /**
+   * Counts, amount, suppliers and pending answers of what suppliers
+   * issued against this company over the last days (1 to 365, the API's
+   * default 30), in the credential's environment.
+   */
+  async receivedStats(
+    options: { days?: number } & CompanyOption = {}
+  ): Promise<Record<string, unknown>> {
+    const query: Record<string, string> = {};
+    if (options.days !== undefined) {
+      if (
+        !Number.isInteger(options.days) ||
+        options.days < 1 ||
+        options.days > 365
+      ) {
+        throw new ValidationError("days must be 1 to 365");
+      }
+      query.days = String(options.days);
+    }
+
+    return this.request("GET", "/received-invoices/stats", {
+      query,
+      company: options.company,
+    });
+  }
+
+  /**
+   * One received document by the id received() returns: its summary,
+   * the full NF-e once it arrived, and its events. An id this company
+   * does not have is an APIError 404.
+   */
+  async receivedDetail(
+    receivedId: string,
+    options: CompanyOption = {}
+  ): Promise<Record<string, unknown>> {
+    return this.request(
+      "GET",
+      `/received-invoices/${segment(receivedId)}/detail`,
+      { company: options.company }
+    );
+  }
+
+  /**
+   * The DANFE of a received document, as raw bytes, by the id
+   * received() returns.
+   *
+   * Drawn from the stored procNFe, so it is an APIError 404 until the
+   * full document arrived; 402 is a PaymentRequiredError.
+   */
+  async receivedPdf(
+    receivedId: string,
+    options: CompanyOption = {}
+  ): Promise<Uint8Array> {
+    const response = await this.send(
+      "GET",
+      `/received-invoices/${segment(receivedId)}/pdf`,
+      { company: options.company }
+    );
+    return new Uint8Array(await response.arrayBuffer());
+  }
+
+  /**
    * Every attempt made for one invoice, with what the authorizer answered.
    *
    * consult() gives the status; this gives the reason. Takes the invoiceId,
