@@ -51,12 +51,14 @@ export type {
   IbsCbsIndicators,
   IbsCbsRates,
 } from "./ibs-cbs";
-export { FREIGHT_MODES, PRESENCES } from "./terms";
+export { FREIGHT_MODES, IBS_CBS_REGIMES, PRESENCES } from "./terms";
 export type {
   FreightMode,
+  IbsCbsRegime,
   Intermediary,
   Payment,
   PaymentCard,
+  PaymentLink,
   Presence,
   SaleTerms,
   Transport,
