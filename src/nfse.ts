@@ -245,6 +245,12 @@ export interface Deductions {
   amount?: Decimal;
   /** 1 to 1000 documents. */
   documents?: DeductionDocument[];
+  /**
+   * vAjusteBCIBSCBSComExt, in BRL, positive or negative and never 0: the
+   * IBS/CBS base adjustment of an exported service. Only with iss.taxation
+   * export, and only in the homologation layout.
+   */
+  foreignTradeAdjustment?: Decimal;
 }
 
 /** subst: the authorized NFS-e this one replaces. */
@@ -306,6 +312,16 @@ export interface ForeignTrade {
   exportRegistration?: string;
   /** mdic. */
   shareWithMdic?: boolean;
+  /** nFatura: the commercial invoice number, up to 20 digits. Homologation layout only. */
+  invoiceNumber?: string;
+  /** vFatura: the commercial invoice amount. Homologation layout only. */
+  invoiceAmount?: Decimal;
+  /** nDUIMP, 15 characters; with temporaryGoods 2 in the homologation layout. */
+  importDuimp?: string;
+  /** nDUE, 14 characters; with temporaryGoods 3 in the homologation layout. */
+  exportDue?: string;
+  /** nContCambio: the exchange contract number, up to 20 digits. Homologation layout only. */
+  exchangeContract?: string;
 }
 
 /**
@@ -423,6 +439,45 @@ export interface IbsCbsDeferral {
   cbs_percent: number;
 }
 
+/** One part of a condominium charge (gDetCobranca). */
+export interface CondominiumChargeDetail {
+  /** tpDetCobranca: 001 to 036 or 999. */
+  type: string;
+  /** xTpDetCobranca, with type 999. */
+  description?: string;
+  amount: Decimal;
+}
+
+/** gCobranca: one condominium charge. */
+export interface CondominiumCharge {
+  /** tpCobranca: 01 to 05, or 99 (other). */
+  type: "01" | "02" | "03" | "04" | "05" | "99";
+  /** xTpCobranca, with type 99. */
+  description?: string;
+  amount: Decimal;
+  /** 1 to 20; their sum equals amount. */
+  details?: CondominiumChargeDetail[];
+}
+
+/** gDesconto: a discount on the condominium charges. */
+export interface CondominiumDiscount {
+  /** tpDesconto: 1 unconditional, 2 conditional. */
+  type: "1" | "2";
+  amount: Decimal;
+  /** xTpDesconto. */
+  description: string;
+}
+
+/** condominios: the charges of a condominium service (cTribNac 99.05). */
+export interface Condominium {
+  /** dVencOrig. */
+  original_due_date: DateString;
+  /** gCobranca, 1 to 20. */
+  charges: CondominiumCharge[];
+  /** gDesconto, 1 to 10. */
+  discounts?: CondominiumDiscount[];
+}
+
 /** The NFS-e fields of an IbsCbsFields group, in the API's own snake_case. */
 export interface IbsCbsNfseFields {
   /** indFinal: personal use or consumption. */
@@ -438,6 +493,8 @@ export interface IbsCbsNfseFields {
   deferral?: IbsCbsDeferral;
   /** cCredPres, two digits. */
   presumed_credit?: string;
+  /** Only for cTribNac 99.05. Homologation layout only. */
+  condominium?: Condominium;
 }
 
 interface StrRule {
@@ -461,6 +518,7 @@ interface DecRule {
   gt?: number;
   ge?: number;
   max: number;
+  nonZero?: boolean;
 }
 interface NumRule {
   t: "num";
@@ -544,6 +602,13 @@ const DEDUCTION_TYPES = [
   1, 2, 3, 4, 5, 6, 7, 8, 9, 99, 101, 102, 103, 104, 105, 199,
 ] as const;
 
+const CONDOMINIUM_DETAIL_TYPES = [
+  ...Array.from({ length: 36 }, (_, index) =>
+    String(index + 1).padStart(3, "0")
+  ),
+  "999",
+] as const;
+
 const str = (
   options: { pattern?: RegExp; min?: number; max?: number } = {},
   req = false
@@ -558,14 +623,20 @@ const int = (min: number, max: number, req = false): Field => ({
   req,
 });
 const dec = (
-  options: { places?: number; gt?: number; ge?: number; max: number },
+  options: {
+    places?: number;
+    gt?: number;
+    ge?: number;
+    max: number;
+    nonZero?: boolean;
+  },
   req = false
 ): Field => ({
   rule: { t: "dec", places: options.places ?? 2, ...options },
   req,
 });
 const percent = (max = 100): Field => dec({ ge: 0, max });
-const amount = (): Field => dec({ ge: 0, max: AMOUNT_MAX });
+const amount = (req = false): Field => dec({ ge: 0, max: AMOUNT_MAX }, req);
 const retention = (): Field => dec({ gt: 0, max: AMOUNT_MAX });
 const num = (min: number, max: number, req = false): Field => ({
   rule: { t: "num", min, max },
@@ -685,6 +756,11 @@ const NFSE_SPEC: Spec = {
     percent: dec({ gt: 0, max: 100 }),
     amount: dec({ gt: 0, max: AMOUNT_MAX }),
     documents: list(obj(DEDUCTION_DOCUMENT), { min: 1, max: 1000 }),
+    foreignTradeAdjustment: dec({
+      ge: -AMOUNT_MAX,
+      max: AMOUNT_MAX,
+      nonZero: true,
+    }),
   }),
   substitution: obj({
     accessKey: str({ pattern: NFSE_KEY }, true),
@@ -738,6 +814,11 @@ const NFSE_SPEC: Spec = {
     importDeclaration: text(12),
     exportRegistration: text(12),
     shareWithMdic: bool,
+    invoiceNumber: str({ pattern: /^[0-9]{1,20}$/ }),
+    invoiceAmount: amount(),
+    importDuimp: str({ pattern: /^[0-9A-Z]{15}$/ }),
+    exportDue: str({ pattern: /^[0-9A-Z]{14}$/ }),
+    exchangeContract: str({ pattern: /^[0-9]{1,20}$/ }),
   }),
 };
 
@@ -818,6 +899,37 @@ const IBS_CBS_SPEC: Spec = {
     cbs_percent: num(0, 100, true),
   }),
   presumed_credit: str({ pattern: /^\d{2}$/ }),
+  condominium: obj({
+    original_due_date: date(true),
+    charges: list(
+      obj({
+        type: oneOf(["01", "02", "03", "04", "05", "99"], true),
+        description: text(150),
+        amount: amount(true),
+        details: list(
+          obj({
+            type: oneOf(CONDOMINIUM_DETAIL_TYPES, true),
+            description: text(150),
+            amount: amount(true),
+          }),
+          { min: 1, max: 20 }
+        ),
+      }),
+      { min: 1, max: 20 }
+    ),
+    discounts: list(
+      obj({
+        type: oneOf(["1", "2"], true),
+        amount: amount(true),
+        description: text(150, true),
+      }),
+      { min: 1, max: 10 }
+    ),
+  }),
+  simples_national: obj({
+    ibs_rate: num(0, 100),
+    cbs_rate: num(0, 100, true),
+  }),
 };
 
 export const IBS_CBS_NFSE_KEYS = Object.keys(IBS_CBS_SPEC);
@@ -859,6 +971,7 @@ function decimalValue(path: string, value: unknown, rule: DecRule): string {
     fail(path, `must be ${rule.ge} or more`);
   }
   if (number > rule.max) fail(path, `must be at most ${rule.max}`);
+  if (rule.nonZero && number === 0) fail(path, "must not be 0");
   const fraction = (out.split(".")[1] ?? "").replace(/0+$/, "");
   if (fraction.length > rule.places) {
     fail(path, `takes at most ${rule.places} decimal places`);
@@ -966,11 +1079,48 @@ function checkObject(
   return out;
 }
 
+function checkForeignTradeDeclarations(
+  trade: Record<string, unknown> | undefined
+): void {
+  if (trade === undefined) return;
+
+  const has = (key: string) => trade[key] !== undefined;
+  const imports = has("import_declaration") || has("import_duimp");
+  const exports = has("export_registration") || has("export_due");
+
+  if (trade.temporary_goods === 1 && (imports || exports)) {
+    fail(
+      "nfse.foreignTrade",
+      "takes no importDeclaration, exportRegistration, importDuimp or exportDue with temporaryGoods 1 (E0354)"
+    );
+  }
+
+  if (trade.temporary_goods === 2 && !imports) {
+    fail(
+      "nfse.foreignTrade",
+      "needs importDeclaration, or importDuimp in the homologation layout, with temporaryGoods 2 (E0352)"
+    );
+  }
+
+  if (trade.temporary_goods === 3 && !exports) {
+    fail(
+      "nfse.foreignTrade",
+      "needs exportRegistration, or exportDue in the homologation layout, with temporaryGoods 3 (E0356)"
+    );
+  }
+}
+
 /** The wire form of the nfse object: snake_case, decimals as strings. */
 export function nfseDetailsPayload(
   details: NfseDetails
 ): Record<string, unknown> {
-  return checkObject("nfse", details, NFSE_SPEC);
+  const payload = checkObject("nfse", details, NFSE_SPEC);
+
+  checkForeignTradeDeclarations(
+    payload.foreign_trade as Record<string, unknown> | undefined
+  );
+
+  return payload;
 }
 
 /** The NFS-e fields of an ibsCbs group, checked and in wire form. */

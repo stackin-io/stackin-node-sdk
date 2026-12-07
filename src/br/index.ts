@@ -2,8 +2,11 @@ export { Product } from "./product";
 export type {
   FuelFields,
   IbsCbsFields,
+  IbsCbsSimplesNational,
   PresumedCredit,
   ProductFields,
+  ReferencedDocument,
+  SimplesActivity,
 } from "./product";
 export {
   Tax,

@@ -1,4 +1,5 @@
 import { ValidationError } from "../errors";
+import { NFE_ACCESS_KEY } from "../access-key";
 import {
   conditionalDiscountValue,
   ibsCbsNfsePayload,
@@ -57,6 +58,26 @@ export interface PresumedCredit {
   amount: number;
 }
 
+/** gTribSN: the IBS and CBS rates of a Simples Nacional issuer, in percent. NF-e only. */
+export interface IbsCbsSimplesNational {
+  /** pIBSSN, 0 to 100. */
+  ibs_rate?: number;
+  /** pCBSSN, 0 to 100. */
+  cbs_rate: number;
+}
+
+/** DFeReferenciado: the item of another document a line refers to. NF-e only. */
+export interface ReferencedDocument {
+  /** chaveAcesso: the 44-character access key, any model. */
+  accessKey: string;
+  /** nItem, 1 to 990. */
+  itemNumber?: number;
+}
+
+const SIMPLES_ACTIVITIES = ["01", "02", "03", "04", "90"] as const;
+
+export type SimplesActivity = (typeof SIMPLES_ACTIVITIES)[number];
+
 export interface IbsCbsFields extends IbsCbsNfseFields {
   cst: string;
   classification: string;
@@ -68,6 +89,8 @@ export interface IbsCbsFields extends IbsCbsNfseFields {
   reduction_cbs?: number;
   /** cIndOp, 6 digits. */
   operation_indicator?: string;
+  /** gTribSN. NF-e only; production refuses it before 2026-12-14. */
+  simples_national?: IbsCbsSimplesNational;
 }
 
 /**
@@ -126,6 +149,34 @@ function fuelJSON(fuel: FuelFields): Record<string, unknown> {
   return out;
 }
 
+function referencedDocumentJSON(
+  document: ReferencedDocument
+): Record<string, unknown> {
+  if (!NFE_ACCESS_KEY.test(document?.accessKey ?? "")) {
+    throw new ValidationError(
+      "referencedDocument.accessKey must be a 44-character access key"
+    );
+  }
+
+  const out: Record<string, unknown> = { access_key: document.accessKey };
+
+  if (document.itemNumber !== undefined) {
+    if (
+      !Number.isInteger(document.itemNumber) ||
+      document.itemNumber < 1 ||
+      document.itemNumber > 990
+    ) {
+      throw new ValidationError(
+        "referencedDocument.itemNumber must be an integer from 1 to 990"
+      );
+    }
+
+    out.item_number = document.itemNumber;
+  }
+
+  return out;
+}
+
 export interface ProductFields {
   /** Required unless itemId is given: the catalog item fills it in. */
   description?: string;
@@ -174,6 +225,14 @@ export interface ProductFields {
   tax?: Record<string, unknown>;
   /** The NF-e fuel group, sent under product.br.fuel. */
   fuel?: FuelFields;
+  /** cAtivSN: the Simples Nacional activity of the item. NF-e only; production refuses it before 2026-12-14. */
+  simplesActivity?: SimplesActivity;
+  /** vUnComLiq: the unit price without taxes, sent with netAmount. NF-e only; production refuses it before 2026-12-14. */
+  netUnitPrice?: number;
+  /** vProdLiq: the line value without taxes, sent with netUnitPrice. NF-e only; production refuses it before 2026-12-14. */
+  netAmount?: number;
+  /** DFeReferenciado: the item of another document this line refers to. NF-e only. */
+  referencedDocument?: ReferencedDocument;
 
   serviceCode?: string;
   /** NFS-e: NBS code of the service, nine digits or dotted. Item-level; the API requires it with ibsCbs. */
@@ -204,6 +263,9 @@ const BR_KEYS: Array<keyof ProductFields> = [
   "extraGroups",
   "ibsCbs",
   "tax",
+  "simplesActivity",
+  "netUnitPrice",
+  "netAmount",
 ];
 
 const CAMEL_TO_SNAKE: Record<string, string> = {
@@ -223,6 +285,9 @@ const CAMEL_TO_SNAKE: Record<string, string> = {
   purchaseOrderItem: "purchase_order_item",
   netWeight: "net_weight",
   grossWeight: "gross_weight",
+  simplesActivity: "simples_activity",
+  netUnitPrice: "net_unit_price",
+  netAmount: "net_amount",
 };
 
 const PRODUCT_LEVEL_KEYS: Array<keyof ProductFields> = [
@@ -301,6 +366,10 @@ export class Product {
   extraGroups?: Record<string, unknown>;
   tax?: Record<string, unknown>;
   fuel?: FuelFields;
+  simplesActivity?: SimplesActivity;
+  netUnitPrice?: number;
+  netAmount?: number;
+  referencedDocument?: ReferencedDocument;
 
   serviceCode?: string;
   nbs?: string;
@@ -404,6 +473,39 @@ export class Product {
     if (fields.conditionalDiscount !== undefined) {
       conditionalDiscountValue(fields.conditionalDiscount);
     }
+    if (
+      fields.simplesActivity !== undefined &&
+      !SIMPLES_ACTIVITIES.includes(fields.simplesActivity)
+    ) {
+      throw new ValidationError(
+        `simplesActivity must be one of ${SIMPLES_ACTIVITIES.join(", ")}`
+      );
+    }
+
+    for (const key of ["netUnitPrice", "netAmount"] as const) {
+      const value = fields[key];
+
+      if (
+        value !== undefined &&
+        (typeof value !== "number" || !Number.isFinite(value) || value < 0)
+      ) {
+        throw new ValidationError(`${key} must be a number of at least 0`);
+      }
+    }
+
+    if (
+      (fields.netUnitPrice === undefined) !==
+      (fields.netAmount === undefined)
+    ) {
+      throw new ValidationError(
+        "send netUnitPrice and netAmount together: the NF-e carries vUnComLiq and vProdLiq as a pair"
+      );
+    }
+
+    if (fields.referencedDocument !== undefined) {
+      referencedDocumentJSON(fields.referencedDocument);
+    }
+
     if (fields.fuel !== undefined) {
       const missing = FUEL_REQUIRED.filter((key) => !fields.fuel?.[key]);
       if (missing.length > 0) {
@@ -451,6 +553,10 @@ export class Product {
     this.extraGroups = fields.extraGroups;
     this.tax = fields.tax;
     this.fuel = fields.fuel;
+    this.simplesActivity = fields.simplesActivity;
+    this.netUnitPrice = fields.netUnitPrice;
+    this.netAmount = fields.netAmount;
+    this.referencedDocument = fields.referencedDocument;
 
     this.serviceCode = fields.serviceCode;
     this.nbs = fields.nbs;
@@ -489,6 +595,11 @@ export class Product {
       };
     }
     if (this.fuel) br.fuel = fuelJSON(this.fuel);
+
+    if (this.referencedDocument) {
+      br.referenced_document = referencedDocumentJSON(this.referencedDocument);
+    }
+
     if (Object.keys(br).length > 0) {
       product.br = br;
     }

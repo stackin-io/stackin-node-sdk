@@ -1,4 +1,5 @@
 import { decimalString } from "./br/product";
+import { NFE_ACCESS_KEY } from "./access-key";
 import { ValidationError } from "./errors";
 
 export const PRESENCES = ["0", "1", "2", "3", "4", "5", "9"] as const;
@@ -6,6 +7,8 @@ export const FREIGHT_MODES = ["0", "1", "2", "3", "4", "9"] as const;
 
 export type Presence = (typeof PRESENCES)[number];
 export type FreightMode = (typeof FREIGHT_MODES)[number];
+export const IBS_CBS_REGIMES = ["1", "2", "3", "4"] as const;
+export type IbsCbsRegime = (typeof IBS_CBS_REGIMES)[number];
 
 /** The marketplace or platform the sale went through (infIntermed). */
 export interface Intermediary {
@@ -55,6 +58,18 @@ export interface Payment {
   card?: PaymentCard;
 }
 
+/** One payment transaction the NF-e is tied to (gPgtoVinc/gPgto). */
+export interface PaymentLink {
+  /** idTransacao: the transaction id the payment provider gave, 2 to 35 characters, unique in the note. */
+  transactionId: string;
+  /** tpMeioPgto: the payment method code of the IT 2026.001 table, two digits. */
+  method: string;
+  /** CNPJReceb: CNPJ of who received the payment, numeric or alphanumeric, with or without punctuation. */
+  receiverTaxId: string;
+  /** CNPJBasePSP: the first 8 characters of the payment service provider's CNPJ. */
+  pspTaxIdRoot: string;
+}
+
 /** The sale terms an NF-e can carry. */
 export interface SaleTerms {
   /** indPres: how the buyer took part. */
@@ -65,9 +80,28 @@ export interface SaleTerms {
   payments?: Payment[];
   /** vTroco: what the payments exceed the total by, at most 2 decimal places. */
   change?: number | string;
+  /** cIndOp: the place-of-supply indicator, six digits. 010104 and 010105 are refused. NF-e only. */
+  supplyPlaceIndicator?: string;
+  /** gPagAntecipado/refNFe: access keys of the NF-e that billed advance payments this one settles, 1 to 99. NF-e only. */
+  advancePaymentKeys?: string[];
+  /**
+   * tpRegimeIBSCBS, as NT 2026.005 item 2.1 defines it: 1 Simples Nacional
+   * (CRT 1 or 2) that opted for the regular IBS/CBS regime; 2, 3 and 4 a
+   * regime normal issuer (CRT 3) with a pending Simples Nacional option.
+   * Left out for a Simples Nacional issuer outside the regular regime.
+   * Refused in production before 2026-12-14. NF-e only.
+   */
+  issuerIbsCbsRegime?: IbsCbsRegime;
+  /** ISUFEmit: the issuer's SUFRAMA registration, 8 or 9 digits. NF-e only. */
+  issuerSuframaRegistration?: string;
+  /** gPgtoVinc: the payment transactions the note is tied to, 1 to 99. Refused in production before 2026-12-14. NF-e only. */
+  paymentLinks?: PaymentLink[];
 }
 
 const MAX_PAYMENTS = 100;
+const MAX_PAYMENT_LINKS = 99;
+const MAX_ADVANCE_PAYMENT_KEYS = 99;
+const RETRIEVAL_SUPPLY_PLACES = ["010104", "010105"];
 
 function oneOf(field: string, value: unknown, allowed: readonly string[]) {
   if (typeof value !== "string" || !allowed.includes(value)) {
@@ -154,6 +188,79 @@ function payment(path: string, entry: Payment): Record<string, unknown> {
   return out;
 }
 
+function paymentLink(
+  path: string,
+  entry: PaymentLink
+): Record<string, unknown> {
+  const length =
+    typeof entry?.transactionId === "string"
+      ? [...entry.transactionId].length
+      : 0;
+
+  if (length < 2 || length > 35) {
+    throw new ValidationError(
+      `${path}.transactionId must be 2 to 35 characters`
+    );
+  }
+
+  if (typeof entry.method !== "string" || !/^\d{2}$/.test(entry.method)) {
+    throw new ValidationError(`${path}.method must be two digits`);
+  }
+
+  const receiver =
+    typeof entry.receiverTaxId === "string"
+      ? entry.receiverTaxId.replace(/[\s./-]/g, "").toUpperCase()
+      : "";
+
+  if (!/^[0-9A-Z]{14}$/.test(receiver)) {
+    throw new ValidationError(
+      `${path}.receiverTaxId must be a CNPJ of 14 characters`
+    );
+  }
+
+  if (
+    typeof entry.pspTaxIdRoot !== "string" ||
+    !/^[0-9A-Z]{8}$/.test(entry.pspTaxIdRoot)
+  ) {
+    throw new ValidationError(
+      `${path}.pspTaxIdRoot must be 8 digits or uppercase letters`
+    );
+  }
+
+  return {
+    transaction_id: entry.transactionId,
+    method: entry.method,
+    receiver_tax_id: entry.receiverTaxId,
+    psp_tax_id_root: entry.pspTaxIdRoot,
+  };
+}
+
+function advancePaymentKeys(keys: string[]): string[] {
+  if (
+    !Array.isArray(keys) ||
+    keys.length < 1 ||
+    keys.length > MAX_ADVANCE_PAYMENT_KEYS
+  ) {
+    throw new ValidationError(
+      `advancePaymentKeys must be an array of 1 to ${MAX_ADVANCE_PAYMENT_KEYS} access keys`
+    );
+  }
+
+  keys.forEach((key, index) => {
+    if (typeof key !== "string" || !NFE_ACCESS_KEY.test(key)) {
+      throw new ValidationError(
+        `advancePaymentKeys[${index}] must be a 44-character NF-e access key`
+      );
+    }
+  });
+
+  if (new Set(keys).size !== keys.length) {
+    throw new ValidationError("advancePaymentKeys has the same key twice");
+  }
+
+  return [...keys];
+}
+
 /** The wire form of the sale terms; only what was set. */
 export function termsPayload(terms: SaleTerms): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -206,5 +313,72 @@ export function termsPayload(terms: SaleTerms): Record<string, unknown> {
   if (terms.change !== undefined) {
     out.change = checked("change", terms.change, 2);
   }
+
+  if (terms.supplyPlaceIndicator !== undefined) {
+    const place = terms.supplyPlaceIndicator;
+
+    if (typeof place !== "string" || !/^\d{6}$/.test(place)) {
+      throw new ValidationError(
+        "supplyPlaceIndicator must have exactly 6 digits"
+      );
+    }
+
+    if (RETRIEVAL_SUPPLY_PLACES.includes(place)) {
+      throw new ValidationError(
+        `supplyPlaceIndicator ${place} needs the retirada group, which the API does not write`
+      );
+    }
+
+    out.supply_place_indicator = place;
+  }
+
+  if (terms.advancePaymentKeys !== undefined) {
+    out.advance_payment_keys = advancePaymentKeys(terms.advancePaymentKeys);
+  }
+
+  if (terms.issuerIbsCbsRegime !== undefined) {
+    oneOf("issuerIbsCbsRegime", terms.issuerIbsCbsRegime, IBS_CBS_REGIMES);
+
+    out.issuer_ibs_cbs_regime = terms.issuerIbsCbsRegime;
+  }
+
+  if (terms.issuerSuframaRegistration !== undefined) {
+    const registration = terms.issuerSuframaRegistration;
+
+    if (typeof registration !== "string" || !/^\d{8,9}$/.test(registration)) {
+      throw new ValidationError(
+        "issuerSuframaRegistration must have 8 or 9 digits"
+      );
+    }
+
+    out.issuer_suframa_registration = registration;
+  }
+
+  if (terms.paymentLinks !== undefined) {
+    const links = terms.paymentLinks;
+
+    if (
+      !Array.isArray(links) ||
+      links.length < 1 ||
+      links.length > MAX_PAYMENT_LINKS
+    ) {
+      throw new ValidationError(
+        `paymentLinks must be an array of 1 to ${MAX_PAYMENT_LINKS} entries`
+      );
+    }
+
+    const ids = links.map((entry) => entry?.transactionId);
+
+    if (new Set(ids).size !== ids.length) {
+      throw new ValidationError(
+        "paymentLinks has the same transactionId twice"
+      );
+    }
+
+    out.payment_links = links.map((entry, index) =>
+      paymentLink(`paymentLinks[${index}]`, entry)
+    );
+  }
+
   return out;
 }

@@ -23,12 +23,15 @@ import {
   withInfo,
   type ErrorInfo,
 } from "./errors";
+import { NFE_ACCESS_KEY } from "./access-key";
 import { nfseDetailsPayload, type NfseDetails } from "./nfse";
 import { segment } from "./segment";
 import {
   termsPayload,
+  type IbsCbsRegime,
   type Intermediary,
   type Payment,
+  type PaymentLink,
   type Presence,
   type Transport,
 } from "./terms";
@@ -252,6 +255,22 @@ export interface IssueRequest {
   payments?: Payment[];
   /** vTroco, at most 300000.00. NF-e only. */
   change?: number | string;
+  /** cIndOp, six digits; 010104 and 010105 are refused. NF-e only. */
+  supplyPlaceIndicator?: string;
+  /** Access keys of the NF-e that billed advance payments this one settles, 1 to 99. NF-e only. */
+  advancePaymentKeys?: string[];
+  /**
+   * tpRegimeIBSCBS, as NT 2026.005 item 2.1 defines it: "1" Simples
+   * Nacional (CRT 1 or 2) that opted for the regular IBS/CBS regime; "2",
+   * "3" and "4" a regime normal issuer (CRT 3) with a pending Simples
+   * Nacional option. Left out for a Simples Nacional issuer outside the
+   * regular regime. NF-e only; production refuses it before 2026-12-14.
+   */
+  issuerIbsCbsRegime?: IbsCbsRegime;
+  /** ISUFEmit, the issuer's SUFRAMA registration, 8 or 9 digits. NF-e only. */
+  issuerSuframaRegistration?: string;
+  /** gPgtoVinc, the payment transactions the note is tied to, 1 to 99. NF-e only; production refuses it before 2026-12-14. */
+  paymentLinks?: PaymentLink[];
   /**
    * The document-level fields of an NFS-e: approximateTaxes,
    * competenceDate, serviceCityCode or serviceCountryCode, iss, federal,
@@ -435,13 +454,6 @@ function validateLatin1(value: unknown, path: string): void {
     }
   }
 }
-
-/**
- * An NF-e access key: 44 characters, digits except the issuer CNPJ's
- * first 12 positions, which may be uppercase letters once the CNPJ is
- * alphanumeric (from July 2026). Same pattern the API checks.
- */
-const NFE_ACCESS_KEY = /^[0-9]{6}[0-9A-Z]{12}[0-9]{26}$/;
 
 function missingAddressFields(
   address: Address,
