@@ -66,6 +66,10 @@ export type {
 } from "./terms";
 export type {
   ApproximateTaxes,
+  Condominium,
+  CondominiumCharge,
+  CondominiumChargeDetail,
+  CondominiumDiscount,
   Construction,
   DateString,
   Decimal,
