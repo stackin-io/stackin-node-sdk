@@ -134,6 +134,7 @@ describe("NFS-e fields", () => {
     providerSupport: 1,
     recipientSupport: 1,
     temporaryGoods: 2,
+    importDuimp: "26BR0000000000A",
   } as const;
 
   it.each([
@@ -264,5 +265,48 @@ describe("the NFS-e condominium group", () => {
     ["an unknown field", { ...condominium, extra: 1 }],
   ])("refuses %s", (_name, group) => {
     expect(() => service(group)).toThrow(ValidationError);
+  });
+});
+
+describe("the foreign trade declarations of temporaryGoods", () => {
+  const base = {
+    serviceMode: 1,
+    relationship: 0,
+    currencyCode: "220",
+    foreignAmount: 100,
+    providerSupport: 1,
+    recipientSupport: 1,
+  } as const;
+
+  const trade = (fields: Record<string, unknown>) =>
+    nfse({ foreignTrade: { ...base, ...fields } } as NfseDetails);
+
+  it.each([
+    { temporaryGoods: 1 },
+    { temporaryGoods: 2, importDeclaration: "123456789012" },
+    { temporaryGoods: 2, importDuimp: "26BR0000000000A" },
+    { temporaryGoods: 3, exportRegistration: "123456789012" },
+    { temporaryGoods: 3, exportDue: "26BR00000000AB" },
+  ])("accepts %j", async (fields) => {
+    await invoice().issue(trade(fields));
+
+    expect(bodies).toHaveLength(1);
+  });
+
+  it.each([
+    { temporaryGoods: 2 },
+    { temporaryGoods: 2, exportDue: "26BR00000000AB" },
+    { temporaryGoods: 3 },
+    { temporaryGoods: 3, importDuimp: "26BR0000000000A" },
+    { temporaryGoods: 1, importDeclaration: "123456789012" },
+    { temporaryGoods: 1, exportRegistration: "123456789012" },
+    { temporaryGoods: 1, importDuimp: "26BR0000000000A" },
+    { temporaryGoods: 1, exportDue: "26BR00000000AB" },
+  ])("refuses %j before the request", async (fields) => {
+    await expect(invoice().issue(trade(fields))).rejects.toThrow(
+      ValidationError
+    );
+
+    expect(bodies).toHaveLength(0);
   });
 });

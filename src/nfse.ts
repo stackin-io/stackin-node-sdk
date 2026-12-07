@@ -1079,11 +1079,48 @@ function checkObject(
   return out;
 }
 
+function checkForeignTradeDeclarations(
+  trade: Record<string, unknown> | undefined
+): void {
+  if (trade === undefined) return;
+
+  const has = (key: string) => trade[key] !== undefined;
+  const imports = has("import_declaration") || has("import_duimp");
+  const exports = has("export_registration") || has("export_due");
+
+  if (trade.temporary_goods === 1 && (imports || exports)) {
+    fail(
+      "nfse.foreignTrade",
+      "takes no importDeclaration, exportRegistration, importDuimp or exportDue with temporaryGoods 1 (E0354)"
+    );
+  }
+
+  if (trade.temporary_goods === 2 && !imports) {
+    fail(
+      "nfse.foreignTrade",
+      "needs importDeclaration, or importDuimp in the homologation layout, with temporaryGoods 2 (E0352)"
+    );
+  }
+
+  if (trade.temporary_goods === 3 && !exports) {
+    fail(
+      "nfse.foreignTrade",
+      "needs exportRegistration, or exportDue in the homologation layout, with temporaryGoods 3 (E0356)"
+    );
+  }
+}
+
 /** The wire form of the nfse object: snake_case, decimals as strings. */
 export function nfseDetailsPayload(
   details: NfseDetails
 ): Record<string, unknown> {
-  return checkObject("nfse", details, NFSE_SPEC);
+  const payload = checkObject("nfse", details, NFSE_SPEC);
+
+  checkForeignTradeDeclarations(
+    payload.foreign_trade as Record<string, unknown> | undefined
+  );
+
+  return payload;
 }
 
 /** The NFS-e fields of an ibsCbs group, checked and in wire form. */
