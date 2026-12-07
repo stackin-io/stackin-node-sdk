@@ -251,11 +251,71 @@ new br.Product({
 
 `nbs` is the NBS code of the service (nine digits or dotted), a field of the line beside `serviceCode`, not of `product`. NFS-e only. The API requires it on a line that carries `ibsCbs` (`NBS_REQUIRED`) and refuses an unknown code (`NBS_UNKNOWN`), both as an ordinary `APIError`; the SDK sends it as given and leaves it out when unset. Catalog items take `nbs`, `municipalServiceCode` and `internalCode` too (`items.upsert`, `items.update`).
 
+### NF-e fields of the tax reform
+
+These optional fields mirror the ones the API takes for the tax reform; each is left out of the body when unset, and the SDK sends only what you set. Every one is NF-e only. The API accepts all of them in homologation; in production `issuerIbsCbsRegime`, `paymentLinks`, `simplesActivity`, `netUnitPrice`, `netAmount` and `ibsCbs.simples_national` are refused with `FIELD_NOT_IN_PRODUCTION_YET` before 2026-12-14 (Brasília). `supplyPlaceIndicator`, `advancePaymentKeys`, `issuerSuframaRegistration` and `referencedDocument` reach production now.
+
+On `issue()` and `validate()`:
+
+| Field | Wire name | What it is |
+|---|---|---|
+| `supplyPlaceIndicator` | `supply_place_indicator` | cIndOp, six digits. `010104` and `010105` need the retirada group and are refused. |
+| `advancePaymentKeys` | `advance_payment_keys` | Access keys of the NF-e that billed advance payments this one settles, 1 to 99, none twice. |
+| `issuerIbsCbsRegime` | `issuer_ibs_cbs_regime` | tpRegimeIBSCBS, `"1"` to `"4"`. `"1"` only for a Simples Nacional or MEI issuer (CRT 1 or 2), `"2"` to `"4"` only for CRT 3 (`IBS_CBS_REGIME_DOES_NOT_FIT_CRT`). |
+| `issuerSuframaRegistration` | `issuer_suframa_registration` | ISUFEmit, 8 or 9 digits. |
+| `paymentLinks` | `payment_links` | gPgtoVinc, 1 to 99 of `{ transactionId, method, receiverTaxId, pspTaxIdRoot }`: the transaction id (2 to 35 characters, unique), the payment method code (two digits), the CNPJ that received it (alphanumeric accepted) and the first 8 characters of the payment service provider's CNPJ. |
+
+On `br.Product`, sent under `product.br`:
+
+| Field | Wire name | What it is |
+|---|---|---|
+| `simplesActivity` | `simples_activity` | cAtivSN: `"01"`, `"02"`, `"03"`, `"04"` or `"90"`. Only for CRT 1 or 2, or CRT 3 with `issuerIbsCbsRegime` 2 to 4 (`SIMPLES_ACTIVITY_NOT_ALLOWED`). |
+| `netUnitPrice`, `netAmount` | `net_unit_price`, `net_amount` | vUnComLiq and vProdLiq, the price and the line value without taxes. Sent as a pair, or the `Product` is refused; on a normal note `netAmount` must equal `netUnitPrice` times `quantity` within 0.01 (`NET_AMOUNT_MISMATCH`). |
+| `referencedDocument` | `referenced_document` | DFeReferenciado, `{ accessKey, itemNumber? }`: the item of another document the line refers to, any model, `itemNumber` 1 to 990. Not together with `referencedKeys`. |
+| `ibsCbs.simples_national` | `ibs_cbs.simples_national` | gTribSN, `{ ibs_rate?, cbs_rate }` in percent, 0 to 100. Which issuers need or refuse `ibs_rate` and the other rates follows NT 2026.005, and is the API's to check. |
+
+```ts
+await client.issue({
+  documentType: DocumentType.NFE,
+  clientName: "Maria Silva",
+  taxId: "12345678909",
+  recipientAddress,
+  supplyPlaceIndicator: "010101",
+  issuerIbsCbsRegime: "2",
+  paymentLinks: [
+    {
+      transactionId: "TX-1",
+      method: "17",
+      receiverTaxId: "11222333000181",
+      pspTaxIdRoot: "11222333",
+    },
+  ],
+  items: [
+    new br.Product({
+      description: "Cafe",
+      unitPrice: 10,
+      ncm: "09012100",
+      cfop: "5102",
+      simplesActivity: "01",
+      netUnitPrice: 9.5,
+      netAmount: 9.5,
+      ibsCbs: {
+        cst: "000",
+        classification: "000001",
+        simples_national: { ibs_rate: 0.1, cbs_rate: 0.9 },
+      },
+    }),
+  ],
+});
+```
+
+The SDK checks each field's own shape (patterns, lengths, ranges, code sets, duplicates); the access key's check digit, the CNPJ check digits and every rule between fields and the issuer's regime are the API's, answered as an `APIError`.
+
 ### NFS-e fields beyond the lines
 
 `issue()` and `validate()` take, for an NFS-e only and each left out of the body when unset, `nfse` (an `NfseDetails`), `recipientMunicipalRegistration` (toma/IM, up to 15 letters or digits) and, for a recipient abroad, `foreignIdMissingReason` (`1` exempt from a NIF, `2` not required) instead of `foreignId`. A `br.Product` takes `municipalServiceCode` (cTribMun, three digits), `internalCode` (cIntContrib, up to 20 letters or digits) and `conditionalDiscount` (BRL, at most 2 decimal places). The recipient `Address` takes `complement` and, for state `EX`, `countryIso2` (ISO alpha-2), `postalCode` and `province`; a `complement` the document cannot carry is left out by the API with the warning `RECIPIENT_COMPLEMENT_OMITTED`.
 
-`NfseDetails` holds `approximateTaxes`, `competenceDate` (`YYYY-MM-DD`), `serviceCityCode` or `serviceCountryCode`, `iss`, `federal`, `deductions`, `substitution`, `construction`, `event`, `references`, `provider` (an `NfseProvider`: the company's `caepf`, `phone` and `email`), `recipientCaepf` (toma/CAEPF, 14 digits), `intermediary` and `foreignTrade`, in camelCase, sent as the API's snake_case. Amounts and percentages take a number or a decimal string and go out as strings. An NFS-e takes one line: more is refused 422 `NFSE_SINGLE_ITEM`. The SDK checks each field's own shape (patterns, lengths, ranges, code sets) and refuses an unknown field with a `ValidationError`; which groups may travel together, and the MEI, Simples and layout rules, are the API's, answered as an `APIError`. The answer's `warnings` carry what did not stop the issuance (such as `APPROXIMATE_TAXES_MISSING` and the `*_RECOMMENDED` codes), and the invoice detail returns the stored `nfse` and `substituted_by_invoice_id`. A deduction document also takes `otherDfe` (an `OtherDfe` with `key` and `description`) for a national-repository document that is not an NFS-e, NF-e or CT-e; the API accepts it only in the homologation layout.
+`NfseDetails` holds `approximateTaxes`, `competenceDate` (`YYYY-MM-DD`), `serviceCityCode` or `serviceCountryCode`, `iss`, `federal`, `deductions`, `substitution`, `construction`, `event`, `references`, `provider` (an `NfseProvider`: the company's `caepf`, `phone` and `email`), `recipientCaepf` (toma/CAEPF, 14 digits), `intermediary` and `foreignTrade`, in camelCase, sent as the API's snake_case. Amounts and percentages take a number or a decimal string and go out as strings. An NFS-e takes one line: more is refused 422 `NFSE_SINGLE_ITEM`. The SDK checks each field's own shape (patterns, lengths, ranges, code sets) and refuses an unknown field with a `ValidationError`; which groups may travel together, and the MEI, Simples and layout rules, are the API's, answered as an `APIError`. The answer's `warnings` carry what did not stop the issuance (such as `APPROXIMATE_TAXES_MISSING` and the `*_RECOMMENDED` codes), and the invoice detail returns the stored `nfse` and `substituted_by_invoice_id`. `foreignTrade` also takes, for the NT 009 homologation layout, `invoiceNumber` (nFatura, up to 20 digits), `invoiceAmount` (vFatura), `importDuimp` (nDUIMP, 15 characters), `exportDue` (nDUE, 14 characters) and `exchangeContract` (nContCambio, up to 20 digits); `deductions` takes `foreignTradeAdjustment` (a signed amount, never 0, only with `iss.taxation` `"export"`, and it may be sent alone). On a `br.Product`, `ibsCbs.condominium` (`{ original_due_date, charges, discounts? }`, snake_case like the rest of `ibsCbs`) carries the charges of a condominium service, cTribNac 99.05 only. The production layout refuses all of these (`FOREIGN_TRADE_FIELD_LAYOUT_UNSUPPORTED`, `DEDUCTIONS_LAYOUT_UNSUPPORTED`, `IBS_CBS_FIELD_LAYOUT_UNSUPPORTED`), so use them in homologation only. A deduction document also takes `otherDfe` (an `OtherDfe` with `key` and `description`) for a national-repository document that is not an NFS-e, NF-e or CT-e; the API accepts it only in the homologation layout.
 
 ```ts
 await client.issue({
