@@ -818,6 +818,10 @@ const IBS_CBS_SPEC: Spec = {
     cbs_percent: num(0, 100, true),
   }),
   presumed_credit: str({ pattern: /^\d{2}$/ }),
+  simples_national: obj({
+    ibs_rate: num(0, 100),
+    cbs_rate: num(0, 100, true),
+  }),
 };
 
 export const IBS_CBS_NFSE_KEYS = Object.keys(IBS_CBS_SPEC);
