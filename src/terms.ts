@@ -84,7 +84,13 @@ export interface SaleTerms {
   supplyPlaceIndicator?: string;
   /** gPagAntecipado/refNFe: access keys of the NF-e that billed advance payments this one settles, 1 to 99. NF-e only. */
   advancePaymentKeys?: string[];
-  /** tpRegimeIBSCBS: 1 to 4. Refused in production before 2026-12-14. NF-e only. */
+  /**
+   * tpRegimeIBSCBS, as NT 2026.005 item 2.1 defines it: 1 Simples Nacional
+   * (CRT 1 or 2) that opted for the regular IBS/CBS regime; 2, 3 and 4 a
+   * regime normal issuer (CRT 3) with a pending Simples Nacional option.
+   * Left out for a Simples Nacional issuer outside the regular regime.
+   * Refused in production before 2026-12-14. NF-e only.
+   */
   issuerIbsCbsRegime?: IbsCbsRegime;
   /** ISUFEmit: the issuer's SUFRAMA registration, 8 or 9 digits. NF-e only. */
   issuerSuframaRegistration?: string;
