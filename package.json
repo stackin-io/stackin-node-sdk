@@ -1,7 +1,7 @@
 {
   "name": "@stackin-io/stackin-node-sdk",
   "version": "0.35.0",
-  "description": "Node/TypeScript SDK for stackin — issue, consult and cancel Brazilian fiscal documents (NF-e, NFS-e) via a single Invoice client. No certificates, XML or SOAP.",
+  "description": "Node.js / TypeScript SDK for issuing, consulting and cancelling Brazilian NF-e and NFS-e (nota fiscal eletrônica) with IBS/CBS support. No certificates, XML or SOAP.",
   "keywords": [
     "stackin",
     "nfe",
@@ -19,11 +19,16 @@
     "sdk",
     "typescript",
     "nodejs",
-    "api-client"
+    "api-client",
+    "e-invoicing",
+    "ibs",
+    "cbs",
+    "reforma-tributaria",
+    "emissao-nfe"
   ],
   "license": "MIT",
   "author": "stackin-io",
-  "homepage": "https://github.com/stackin-io/stackin-node-sdk",
+  "homepage": "https://docs.stackin.io/blog/node-sdk",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/stackin-io/stackin-node-sdk.git"
