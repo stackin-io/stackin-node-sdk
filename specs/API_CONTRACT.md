@@ -34,8 +34,7 @@ optional, with this resolution order (first non-empty wins):
    ecosystem makes reading env vars idiomatic at construction time.
 3. The environment default: `https://sdk.stackin.io` for both
    `test`/`homologation` and `production` — the *token* pins the real
-   environment server-side (see `[[feedback_stackin_route_split]]` in
-   `stackin-io/start-strategy` memory), the SDK never needs to know
+   environment server-side, the SDK never needs to know
    or send which one it's in.
 
 Idiomatic construction patterns per language (all equivalent):

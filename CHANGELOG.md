@@ -3,12 +3,12 @@
 ## v0.35.0 — 2026-12-07
 
 ### Features
-- NF-e reform and NFS-e NT 009 optional fields of stackin-api#1240 (#80)
+- NF-e reform and NFS-e NT 009 optional fields (#80)
 
 ## v0.34.0 — 2026-12-03
 
 ### Features
-- **clients:** methods for the public read routes of stackin-api 0.75.0 (#77)
+- **clients:** methods for the public read routes of the API 0.75.0 (#77)
 
 ## v0.33.0 — 2026-12-03
 
@@ -48,7 +48,7 @@
 
 ### CI
 - **publish:** build and publish the release tag, commit nothing back (#59)
-- **publish:** publish when Action Platform deploys a release (#59)
+- **publish:** publish when a release is deployed (#59)
 
 ### Chores
 - **platform:** declare scopes and the deploy targets the platform observes
@@ -118,7 +118,7 @@
 ## v0.24.1 — 2026-11-22
 
 ### Docs
-- **readme:** client email and phone are written into the fiscal document (stackin-io/stackin-api#661)
+- **readme:** client email and phone are written into the fiscal document
 
 ## v0.24.0 — 2026-11-22
 
@@ -134,26 +134,26 @@
 ## v0.23.0 — 2026-11-22
 
 ### Features
-- **items:** upsert() answers { item, created }, create() the item; ITEM_TAX_REGIME_MISMATCH (stackin-api#642)
-- **items:** items catalog resource and item_id on issue lines (stackin-io/stackin-api#642)
+- **items:** upsert() answers { item, created }, create() the item; ITEM_TAX_REGIME_MISMATCH
+- **items:** items catalog resource and item_id on issue lines
 
 ### Bug Fixes
-- **items:** unitPrice accepts a decimal string, unknown fields throw (stackin-api#642)
+- **items:** unitPrice accepts a decimal string, unknown fields throw
 
 ### Chores
-- **gitignore:** block certificate, key and .env files (stackin-io/devops#47)
+- **gitignore:** block certificate, key and .env files
 
 ## v0.22.0 — 2026-11-21
 
 ### Features
-- **company:** update the issuer's address and fiscal fields (stackin-api#554)
+- **company:** update the issuer's address and fiscal fields
 
 ### Docs
-- **readme:** fix the issuer, and the readiness breakdown (stackin-api#554)
-- **invoice:** readiness by document type, fix_url and suggested fields (stackin-api#554)
+- **readme:** fix the issuer, and the readiness breakdown
+- **invoice:** readiness by document type, fix_url and suggested fields
 
 ### Tests
-- **company:** update body, local refusals and API errors (stackin-api#554)
+- **company:** update body, local refusals and API errors
 
 ## v0.21.0 — 2026-11-20
 
@@ -189,15 +189,15 @@
 ## v0.19.0 — 2026-11-17
 
 ### Features
-- **clients:** clients resource and client_id on issue (stackin-io/stackin-api#380)
+- **clients:** clients resource and client_id on issue
 
 ### Docs
-- **readme:** saved clients section (stackin-io/stackin-api#380)
+- **readme:** saved clients section
 
 ## v0.18.0 — 2026-11-17
 
 ### Features
-- **br:** add reduction_ibs and reduction_cbs to IbsCbsFields (stackin-io/stackin-api#326)
+- **br:** add reduction_ibs and reduction_cbs to IbsCbsFields
 
 ## v0.17.0 — 2026-11-16
 
@@ -256,4 +256,4 @@
 - pin Node 20 in .nvmrc for the code-quality setup
 
 ### Chores
-- **platform:** install action-platform
+- **platform:** add project manifest
