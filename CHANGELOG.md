@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.35.1 — 2026-12-08
+
+### Docs
+- improve search discoverability of the node SDK (#85)
+
+### Chores
+- remove internal references (#83)
+
 ## v0.35.0 — 2026-12-07
 
 ### Features
