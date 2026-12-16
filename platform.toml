@@ -13,6 +13,11 @@ strategy = "semver"
 changelog = "conventional"
 
 [[scopes]]
+name = "test"
+kind = "library"
+criticality = "test"
+
+[[scopes]]
 name = "prod"
 kind = "library"
 criticality = "high"
@@ -22,5 +27,5 @@ name = "npm"
 kind = "npm"
 run_by = "github_actions"
 workflow = "npm-publish.yml"
-stages = ["prod"]
+stages = ["test", "prod"]
 package = "@stackin-io/stackin-node-sdk"
