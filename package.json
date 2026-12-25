@@ -1,6 +1,6 @@
 {
   "name": "@stackin-io/stackin-node-sdk",
-  "version": "0.35.1",
+  "version": "0.36.0",
   "description": "Node.js / TypeScript SDK for issuing, consulting and cancelling Brazilian NF-e and NFS-e (nota fiscal eletrônica) with IBS/CBS support. No certificates, XML or SOAP.",
   "keywords": [
     "stackin",

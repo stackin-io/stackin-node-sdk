@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.36.0 — 2026-12-25
+
+### Features
+- **company:** received sync, CPF address setting and document counter updates (#90) (#91)
+
+### Bug Fixes
+- **security:** bump 3 vulnerable dependencies (#87)
+
+### CI
+- **platform:** add test scope publishing candidates to npm next (#89)
+
 ## v0.35.1 — 2026-12-08
 
 ### Docs
