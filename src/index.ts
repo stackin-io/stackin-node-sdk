@@ -31,6 +31,7 @@ export { Company } from "./company";
 export type {
   CompanyAddress,
   CompanyUpdate,
+  DocumentCounterUpdate,
   FiscalFields,
   NfseProfileQuery,
 } from "./company";

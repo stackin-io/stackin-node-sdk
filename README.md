@@ -573,6 +573,22 @@ dashboard; any other key is a `ValidationError`. `fiscalFields` (`taxRegime`
 OAuth token needs `company:write` (`InsufficientPermissionError` without it); a
 503 means the city could not be checked right now and nothing was written.
 
+Two more settings are the owner's alone:
+
+```ts
+await company.update({
+  receivedSyncEnabled: false, // stop reading received NF-e
+  fiscalFields: { nfseRecipientCpfAddress: "0" }, // leave a CPF recipient's address out of the NFS-e
+});
+```
+
+`receivedSyncEnabled: false` stops every read of received NF-e: nothing new is stored or
+billed, and the notes already received stay listed. `true` resumes from where it stopped.
+`nfseRecipientCpfAddress` is `"1"` to send the address of a recipient identified by CPF
+(the default), `"0"` to leave it out and `""` to clear the setting; it is still sent when the
+recipient withholds the ISS or the IBS/CBS group places the supply at the recipient's address.
+`readiness()` answers both as stored: `received_sync_enabled` and `fiscal_fields`.
+
 ### Reading the issuer
 
 ```ts
@@ -582,6 +598,17 @@ const apps = await company.connectedApps();        // apps authorized on the com
 ```
 
 `nfseProfile()` says which NFS-e fields and settings the company may fill; `serviceCode` defaults to the company's and `competenceDate` (`YYYY-MM-DD`) to today in its city. `documentCounters()` and `connectedApps()` answer plain lists. Who approved an app is dashboard-only. On an OAuth credential all three need `invoice:read`.
+
+### Setting the next number
+
+When the numbers were already used elsewhere, the owner sets the next one:
+
+```ts
+await company.setDocumentCounter({ documentType: DocumentType.NFE, series: "1", nextNumber: 1501 });
+// PUT /company/document-counters: { document_type: "nfe", series: "1", next_number: 1501 }
+```
+
+`nextNumber` (1 to 999999999) replaces the current one, higher or lower, and is not checked against the authority. `series` (1 to 3 characters) defaults to `"1"`. The counter is shared by homologation and production. Anyone but the company owner gets an `APIError` 403, and an OAuth token needs `company:write`.
 
 ## Suggesting a classification
 

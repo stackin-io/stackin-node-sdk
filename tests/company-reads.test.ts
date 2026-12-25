@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { COMPANY_HEADER, Company, ValidationError } from "../src";
+import {
+  COMPANY_HEADER,
+  Company,
+  DocumentType,
+  ValidationError,
+} from "../src";
 
 const BASE = "https://sdk.test/api/v1";
 
@@ -127,6 +132,69 @@ describe("Company.documentCounters", () => {
     for (const status of [401, 403, 404]) {
       await expect(
         issuer(status, { detail: "no" }).documentCounters()
+      ).rejects.toMatchObject({ statusCode: status });
+    }
+  });
+});
+
+describe("Company.setDocumentCounter", () => {
+  const ROW = { document_type: "nfe", series: "2", next_number: 1501 };
+
+  it("puts the counter in snake_case and answers it", async () => {
+    const result = await issuer(200, ROW).setDocumentCounter({
+      documentType: DocumentType.NFE,
+      series: "2",
+      nextNumber: 1501,
+    });
+
+    expect(result).toEqual(ROW);
+    expect(calls[0].method).toBe("PUT");
+    expect(calls[0].url).toBe(`${BASE}/company/document-counters`);
+    expect(calls[0].body).toEqual(ROW);
+  });
+
+  it("defaults the series to 1 and sends the company per call", async () => {
+    await issuer().setDocumentCounter(
+      { documentType: DocumentType.NFSE, nextNumber: 999_999_999 },
+      { company: "11222333000181" }
+    );
+
+    expect(calls[0].body).toEqual({
+      document_type: "nfse",
+      series: "1",
+      next_number: 999_999_999,
+    });
+    expect(calls[0].headers[COMPANY_HEADER]).toBe("11222333000181");
+  });
+
+  it("refuses what the API refuses before the call", async () => {
+    const good = { documentType: DocumentType.NFE, nextNumber: 5 };
+    const cases = [
+      { ...good, documentType: "nfce" as DocumentType },
+      { ...good, series: "" },
+      { ...good, series: "1234" },
+      { ...good, nextNumber: 0 },
+      { ...good, nextNumber: 1.5 },
+      { ...good, nextNumber: 1_000_000_000 },
+      { ...good, nextNumber: "5" as unknown as number },
+    ];
+
+    for (const counter of cases) {
+      await expect(
+        issuer().setDocumentCounter(counter)
+      ).rejects.toBeInstanceOf(ValidationError);
+    }
+
+    expect(calls).toHaveLength(0);
+  });
+
+  it("maps 401, 403 and 404 to APIError", async () => {
+    for (const status of [401, 403, 404]) {
+      await expect(
+        issuer(status, { detail: "no" }).setDocumentCounter({
+          documentType: DocumentType.NFE,
+          nextNumber: 5,
+        })
       ).rejects.toMatchObject({ statusCode: status });
     }
   });
