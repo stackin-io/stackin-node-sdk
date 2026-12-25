@@ -1,5 +1,5 @@
 /**
- * The issuer itself: PATCH /company and the reads around it.
+ * The issuer itself: PATCH /company, its numbering and the reads around it.
  *
  * Fixes what Invoice.readiness() reports missing; readiness itself
  * stays Invoice.readiness(). Company data, so every method takes
@@ -7,6 +7,7 @@
  */
 import { Client, CompanyOption } from "./client";
 import { ValidationError } from "./errors";
+import { DocumentType } from "./types";
 
 /**
  * The issuer address fields an API credential may fix. There is no
@@ -56,6 +57,11 @@ export interface FiscalFields {
   specialTaxRegime?: string;
   /** NFS-e: the default ISSQN rate in percent, above 0 and at most 5. */
   issRate?: string;
+  /**
+   * NFS-e: whether the address of a recipient identified by CPF is sent.
+   * "1" sends it (the default), "0" leaves it out, "" clears the setting.
+   */
+  nfseRecipientCpfAddress?: string;
 }
 
 /** What update changes; only what is given is sent. */
@@ -68,6 +74,21 @@ export interface CompanyUpdate {
    * ACTIVITY_NOT_REGISTERED as a 422 instead of a warning. false is sent.
    */
   blockActivityMismatch?: boolean;
+  /**
+   * Owner only (anyone else gets a 403 APIError). false stops every read
+   * of received NF-e: nothing new is stored or billed, and the notes
+   * already received stay listed. true resumes from where it stopped.
+   */
+  receivedSyncEnabled?: boolean;
+}
+
+/** What setDocumentCounter stores. */
+export interface DocumentCounterUpdate {
+  documentType: DocumentType;
+  /** 1 to 3 characters. Default: "1". */
+  series?: string;
+  /** 1 to 999999999. Replaces the current number, higher or lower. */
+  nextNumber: number;
 }
 
 const ADDRESS_KEYS: Record<string, string> = {
@@ -93,9 +114,18 @@ const FISCAL_KEYS: Record<string, string> = {
   municipalRegistration: "municipal_registration",
   specialTaxRegime: "special_tax_regime",
   issRate: "iss_rate",
+  nfseRecipientCpfAddress: "nfse_recipient_cpf_address",
 };
 
-const UPDATE_KEYS = ["address", "fiscalFields", "blockActivityMismatch"];
+const UPDATE_KEYS = [
+  "address",
+  "fiscalFields",
+  "blockActivityMismatch",
+  "receivedSyncEnabled",
+];
+
+const DOCUMENT_TYPES: readonly string[] = Object.values(DocumentType);
+const MAX_DOCUMENT_NUMBER = 999_999_999;
 
 const ENUMS: Record<string, readonly string[]> = {
   taxRegime: ["1", "2", "3", "4"],
@@ -103,6 +133,7 @@ const ENUMS: Record<string, readonly string[]> = {
   simplesApuracao: ["1", "2", "3"],
   simplesApuracaoIbsCbs: ["1", "3"],
   specialTaxRegime: ["0", "1", "2", "3", "4", "5", "6", "9"],
+  nfseRecipientCpfAddress: ["1", "0", ""],
 };
 
 function companyBody(given: CompanyUpdate | null): Record<string, unknown> {
@@ -143,7 +174,7 @@ function companyBody(given: CompanyUpdate | null): Record<string, unknown> {
       const value = fiscal[FISCAL_KEYS[name]];
       if (value !== undefined && !allowed.includes(value)) {
         throw new ValidationError(
-          `${name} must be one of ${allowed.join(", ")}`
+          `${name} must be one of ${allowed.map((code) => code || '""').join(", ")}`
         );
       }
     }
@@ -158,6 +189,17 @@ function companyBody(given: CompanyUpdate | null): Record<string, unknown> {
       throw new ValidationError("blockActivityMismatch must be a boolean");
     }
     body.block_activity_mismatch = changes.blockActivityMismatch;
+  }
+
+  if (
+    changes.receivedSyncEnabled !== undefined &&
+    changes.receivedSyncEnabled !== null
+  ) {
+    if (typeof changes.receivedSyncEnabled !== "boolean") {
+      throw new ValidationError("receivedSyncEnabled must be a boolean");
+    }
+
+    body.received_sync_enabled = changes.receivedSyncEnabled;
   }
 
   return body;
@@ -281,6 +323,48 @@ export class Company extends Client {
     options: CompanyOption = {}
   ): Promise<Array<Record<string, unknown>>> {
     return this.requestList("GET", "/company/document-counters", {
+      company: options.company,
+    });
+  }
+
+  /**
+   * Sets the number the next document of a type and série will take, for
+   * a company whose numbers were already used elsewhere, and answers the
+   * counter as stored.
+   *
+   * The number replaces the current one, higher or lower, and is not
+   * checked against the authority. The counter is shared by homologation
+   * and production. The company owner's alone: anyone else gets a 403
+   * APIError. An OAuth credential needs company:write.
+   */
+  async setDocumentCounter(
+    counter: DocumentCounterUpdate,
+    options: CompanyOption = {}
+  ): Promise<Record<string, unknown>> {
+    const { documentType, series = "1", nextNumber } = counter;
+
+    if (!DOCUMENT_TYPES.includes(documentType)) {
+      throw new ValidationError(
+        `documentType must be one of ${DOCUMENT_TYPES.join(", ")}`
+      );
+    }
+
+    if (typeof series !== "string" || series.length < 1 || series.length > 3) {
+      throw new ValidationError("series must have 1 to 3 characters");
+    }
+
+    if (
+      !Number.isInteger(nextNumber) ||
+      nextNumber < 1 ||
+      nextNumber > MAX_DOCUMENT_NUMBER
+    ) {
+      throw new ValidationError(
+        `nextNumber must be an integer from 1 to ${MAX_DOCUMENT_NUMBER}`
+      );
+    }
+
+    return this.request("PUT", "/company/document-counters", {
+      body: { document_type: documentType, series, next_number: nextNumber },
       company: options.company,
     });
   }
