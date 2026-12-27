@@ -62,6 +62,13 @@ export interface FiscalFields {
    * "1" sends it (the default), "0" leaves it out, "" clears the setting.
    */
   nfseRecipientCpfAddress?: string;
+  /**
+   * "1" for a company that pays IBS/CBS but not ICMS and has no inscricao
+   * estadual: its NF-e goes out without the issuer's IE and without an ICMS
+   * group, and needs a CNPJ and ibsCbs on every item. Ignored while
+   * stateRegistration holds a number. "0" or "" turns it off.
+   */
+  ibsCbsOnly?: string;
 }
 
 /** What update changes; only what is given is sent. */
@@ -115,6 +122,7 @@ const FISCAL_KEYS: Record<string, string> = {
   specialTaxRegime: "special_tax_regime",
   issRate: "iss_rate",
   nfseRecipientCpfAddress: "nfse_recipient_cpf_address",
+  ibsCbsOnly: "ibs_cbs_only",
 };
 
 const UPDATE_KEYS = [
@@ -134,6 +142,7 @@ const ENUMS: Record<string, readonly string[]> = {
   simplesApuracaoIbsCbs: ["1", "3"],
   specialTaxRegime: ["0", "1", "2", "3", "4", "5", "6", "9"],
   nfseRecipientCpfAddress: ["1", "0", ""],
+  ibsCbsOnly: ["1", "0", ""],
 };
 
 function companyBody(given: CompanyUpdate | null): Record<string, unknown> {

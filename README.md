@@ -265,6 +265,7 @@ On `issue()` and `validate()`:
 | `advancePaymentKeys` | `advance_payment_keys` | Access keys of the NF-e that billed advance payments this one settles, 1 to 99, none twice. |
 | `issuerIbsCbsRegime` | `issuer_ibs_cbs_regime` | tpRegimeIBSCBS, as NT 2026.005 item 2.1 defines it: `"1"` a Simples Nacional issuer (CRT 1 or 2) that opted for the regular IBS/CBS regime; `"2"` a regime normal issuer (CRT 3) with a pending Simples Nacional option (CRT 1), not in the regular IBS/CBS regime; `"3"` a regime normal issuer (CRT 3) with a pending Simples Nacional option over the gross revenue sublimit (CRT 2), not in the regular regime; `"4"` a regime normal issuer (CRT 3) with a pending Simples Nacional option (moving to CRT 1 or 2) that opted for the regular regime. Left out for a Simples Nacional issuer outside the regular regime (`IBS_CBS_REGIME_DOES_NOT_FIT_CRT`). |
 | `issuerSuframaRegistration` | `issuer_suframa_registration` | ISUFEmit, 8 or 9 digits. |
+| `governmentPurchase` | `government_purchase` | ide/gCompraGov, `{ entityType, operationType, previousDocumentKeys?, reducerExempt? }`: `entityType` 1 to 6 (tpEnteGov), `operationType` 1 to 4 (tpOperGov), `previousDocumentKeys` the issuer's earlier NF-e (exactly one with `operationType` 2, 1 to 99 with 3, none with 1 and 4), `reducerExempt: true` writes pRedutor 0. The ordinary rates go in each line's `ibsCbs`; the API applies the reducer. Production on notes issued from 2027-01-01. |
 | `paymentLinks` | `payment_links` | gPgtoVinc, 1 to 99 of `{ transactionId, method, receiverTaxId, pspTaxIdRoot }`: the transaction id (2 to 35 characters, unique), the payment method code (two digits), the CNPJ that received it (alphanumeric accepted) and the first 8 characters of the payment service provider's CNPJ. |
 
 On `br.Product`, sent under `product.br`:
@@ -274,6 +275,7 @@ On `br.Product`, sent under `product.br`:
 | `simplesActivity` | `simples_activity` | cAtivSN: `"01"`, `"02"`, `"03"`, `"04"` or `"90"`. Only for CRT 1 or 2, or CRT 3 with `issuerIbsCbsRegime` 2 to 4 (`SIMPLES_ACTIVITY_NOT_ALLOWED`). |
 | `netUnitPrice`, `netAmount` | `net_unit_price`, `net_amount` | vUnComLiq and vProdLiq, the price and the line value without taxes. Sent as a pair, or the `Product` is refused; on a normal note `netAmount` must equal `netUnitPrice` times `quantity` within 0.01 (`NET_AMOUNT_MISMATCH`). |
 | `referencedDocument` | `referenced_document` | DFeReferenciado, `{ accessKey, itemNumber? }`: the item of another document the line refers to, any model, `itemNumber` 1 to 990. Not together with `referencedKeys`. |
+| `productIdentification` | `product_identification` | identProd, `{ type?, code?, codes?, automotive? }`: `type` is tpIdentProd (`"01"` RENAVAM, `"02"` TIE/PRPM, `"03"` RAB, `"04"` IMEI, `"05"` serial number, `"90"`, `"91"`, `"99"`), `code` one identifier of 2 to 50 characters, `codes` 1 to 500 of them for a line with several units (one IMEI per phone). `code` or `codes`, not both; every type but `"91"` and `"99"` needs one. Not with `fuel`, `recopiNumber` or a veicProd, med, arma or comb extra group. |
 | `ibsCbs.simples_national` | `ibs_cbs.simples_national` | gTribSN, `{ ibs_rate?, cbs_rate }` in percent, 0 to 100. Which issuers need or refuse `ibs_rate` and the other rates follows NT 2026.005, and is the API's to check. |
 
 ```ts
@@ -363,7 +365,7 @@ calc.total.cbs; // "0.90"
 
 `items` takes 1 to 990 entries, each with `cst`, `classification` and `amount` or `base`, plus optional `rateState`, `rateCity`, `rateFederal`, `reductionIbs` and `reductionCbs`. `documentType` (`"nfe"` by default, `"nfce"` or `"nfse"`) only picks the model the classification is checked for: the amounts are always the NF-e's, and an NFS-e's are computed by the Sefin Nacional. `rates` (`rateState`, `rateCity`, `rateFederal`) applies to every item and an item's own rate wins. With no rates in 2026 the API uses the official ones (CBS 0.9%, IBS UF 0.1%, IBS Mun 0%); in any other year it answers 422 `IBS_CBS_RATES_REQUIRED` as an `APIError`.
 
-Only set fields are sent. The patterns, ranges and the amount-or-base rule are checked locally with a `ValidationError`. The response is typed (`IbsCbsCalculation`, `IbsCbsCalculatedItem`, `IbsCbsIndicators`, `IbsCbsAppliedRates`, `IbsCbsAmounts`); money and rates stay decimal strings exactly as the API sends them, and fields a newer API adds come through untouched.
+Only set fields are sent. The patterns, ranges and the amount-or-base rule are checked locally with a `ValidationError`. The response is typed (`IbsCbsCalculation`, `IbsCbsCalculatedItem`, `IbsCbsIndicators`, `IbsCbsAppliedRates`, `IbsCbsAmounts`); money and rates stay decimal strings exactly as the API sends them, and fields a newer API adds come through untouched. `rates_source` is `"caller"` for the rates you sent, `"official_2026"` or `"official_2027"` for the official ones of the operation date's year, and `null` when the item has no group.
 
 ## Retrying safely
 
@@ -587,6 +589,7 @@ billed, and the notes already received stay listed. `true` resumes from where it
 `nfseRecipientCpfAddress` is `"1"` to send the address of a recipient identified by CPF
 (the default), `"0"` to leave it out and `""` to clear the setting; it is still sent when the
 recipient withholds the ISS or the IBS/CBS group places the supply at the recipient's address.
+`ibsCbsOnly` is `"1"` for a company that pays IBS/CBS but not ICMS and has no inscrição estadual: its NF-e goes out without the issuer's IE and without an ICMS group, needs a CNPJ and `ibsCbs` on every item, and has no contingency. It is ignored while `stateRegistration` holds a number; `"0"` or `""` turns it off.
 `readiness()` answers both as stored: `received_sync_enabled` and `fiscal_fields`.
 
 ### Reading the issuer

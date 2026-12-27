@@ -69,7 +69,7 @@ export interface IbsCbsCalculatedItem {
   indicators: IbsCbsIndicators;
   has_group: boolean;
   rates: IbsCbsAppliedRates | null;
-  rates_source: "caller" | "official_2026" | null;
+  rates_source: "caller" | "official_2026" | "official_2027" | null;
   reduction_ibs: string | null;
   reduction_cbs: string | null;
   effective_rates: IbsCbsAppliedRates | null;
