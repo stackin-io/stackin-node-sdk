@@ -1,0 +1,31 @@
+[project]
+name = "stackin-node-sdk"
+type = "library"
+language = "node"
+ci = "github"
+
+[source_host]
+kind = "github"
+repo = "stackin-io/stackin-node-sdk"
+
+[release]
+strategy = "semver"
+changelog = "conventional"
+
+[[scopes]]
+name = "test"
+kind = "library"
+criticality = "test"
+
+[[scopes]]
+name = "prod"
+kind = "library"
+criticality = "high"
+
+[[deploy.targets]]
+name = "npm"
+kind = "npm"
+run_by = "github_actions"
+workflow = "npm-publish.yml"
+stages = ["test", "prod"]
+package = "@stackin-io/stackin-node-sdk"
