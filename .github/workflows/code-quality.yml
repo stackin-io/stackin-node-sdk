@@ -12,4 +12,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: actionplatform/ci-github/setup@v1
+        with:
+          language: node
       - uses: actionplatform/ci-github/check@v1
+        with:
+          language: node
