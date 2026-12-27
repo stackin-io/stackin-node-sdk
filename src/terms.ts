@@ -70,13 +70,32 @@ export interface PaymentLink {
   pspTaxIdRoot: string;
 }
 
+export const GOVERNMENT_ENTITY_TYPES = ["1", "2", "3", "4", "5", "6"] as const;
+export const GOVERNMENT_OPERATION_TYPES = ["1", "2", "3", "4"] as const;
+
+export type GovernmentEntityType = (typeof GOVERNMENT_ENTITY_TYPES)[number];
+export type GovernmentOperationType =
+  (typeof GOVERNMENT_OPERATION_TYPES)[number];
+
+/** A supply to a government buyer (ide/gCompraGov). */
+export interface GovernmentPurchase {
+  /** tpEnteGov: 1 Uniao, 2 state, 3 Distrito Federal, 4 municipality, 5 public consortium, 6 Comite Gestor do IBS. */
+  entityType: GovernmentEntityType;
+  /** tpOperGov: 1 supply to be paid later, 2 payment received for goods already supplied, 3 supply already paid, 4 payment received for a later supply. */
+  operationType: GovernmentOperationType;
+  /** refDFeAnt: access keys of the issuer's own earlier NF-e. Exactly one with operationType 2, 1 to 99 with 3, none with 1 and 4. */
+  previousDocumentKeys?: string[];
+  /** true writes pRedutor 0: a purchase at a nationally uniform rate, which takes no reducer. */
+  reducerExempt?: boolean;
+}
+
 /** The sale terms an NF-e can carry. */
 export interface SaleTerms {
   /** indPres: how the buyer took part. */
   presence?: Presence;
   intermediary?: Intermediary;
   transport?: Transport;
-  /** 1 to 100 payments. */
+  /** 1 to 100 payments. On a note with ibsCbs the total they answer to is vNFTot, IBS and CBS included, from 2027-03-29 in homologation and 2027-04-26 in production. */
   payments?: Payment[];
   /** vTroco: what the payments exceed the total by, at most 2 decimal places. */
   change?: number | string;
@@ -96,6 +115,8 @@ export interface SaleTerms {
   issuerSuframaRegistration?: string;
   /** gPgtoVinc: the payment transactions the note is tied to, 1 to 99. Refused in production before 2026-12-14. NF-e only. */
   paymentLinks?: PaymentLink[];
+  /** ide/gCompraGov: a purchase by a government body. The ordinary rates go in each line's ibsCbs. Production on notes issued from 2027-01-01. NF-e only. */
+  governmentPurchase?: GovernmentPurchase;
 }
 
 const MAX_PAYMENTS = 100;
@@ -235,30 +256,72 @@ function paymentLink(
   };
 }
 
-function advancePaymentKeys(keys: string[]): string[] {
+function documentKeys(field: string, keys: string[]): string[] {
   if (
     !Array.isArray(keys) ||
     keys.length < 1 ||
     keys.length > MAX_ADVANCE_PAYMENT_KEYS
   ) {
     throw new ValidationError(
-      `advancePaymentKeys must be an array of 1 to ${MAX_ADVANCE_PAYMENT_KEYS} access keys`
+      `${field} must be an array of 1 to ${MAX_ADVANCE_PAYMENT_KEYS} access keys`
     );
   }
 
   keys.forEach((key, index) => {
     if (typeof key !== "string" || !NFE_ACCESS_KEY.test(key)) {
       throw new ValidationError(
-        `advancePaymentKeys[${index}] must be a 44-character NF-e access key`
+        `${field}[${index}] must be a 44-character NF-e access key`
       );
     }
   });
 
   if (new Set(keys).size !== keys.length) {
-    throw new ValidationError("advancePaymentKeys has the same key twice");
+    throw new ValidationError(`${field} has the same key twice`);
   }
 
   return [...keys];
+}
+
+function advancePaymentKeys(keys: string[]): string[] {
+  return documentKeys("advancePaymentKeys", keys);
+}
+
+function governmentPurchase(
+  purchase: GovernmentPurchase
+): Record<string, unknown> {
+  const { entityType, operationType, previousDocumentKeys, reducerExempt } =
+    purchase ?? ({} as GovernmentPurchase);
+
+  oneOf("governmentPurchase.entityType", entityType, GOVERNMENT_ENTITY_TYPES);
+  oneOf(
+    "governmentPurchase.operationType",
+    operationType,
+    GOVERNMENT_OPERATION_TYPES
+  );
+
+  const out: Record<string, unknown> = {
+    entity_type: entityType,
+    operation_type: operationType,
+  };
+
+  if (previousDocumentKeys !== undefined) {
+    out.previous_document_keys = documentKeys(
+      "governmentPurchase.previousDocumentKeys",
+      previousDocumentKeys
+    );
+  }
+
+  if (reducerExempt !== undefined) {
+    if (typeof reducerExempt !== "boolean") {
+      throw new ValidationError(
+        "governmentPurchase.reducerExempt must be a boolean"
+      );
+    }
+
+    out.reducer_exempt = reducerExempt;
+  }
+
+  return out;
 }
 
 /** The wire form of the sale terms; only what was set. */
@@ -378,6 +441,10 @@ export function termsPayload(terms: SaleTerms): Record<string, unknown> {
     out.payment_links = links.map((entry, index) =>
       paymentLink(`paymentLinks[${index}]`, entry)
     );
+  }
+
+  if (terms.governmentPurchase !== undefined) {
+    out.government_purchase = governmentPurchase(terms.governmentPurchase);
   }
 
   return out;

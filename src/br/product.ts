@@ -74,6 +74,34 @@ export interface ReferencedDocument {
   itemNumber?: number;
 }
 
+export const IDENTIFICATION_TYPES = [
+  "01",
+  "02",
+  "03",
+  "04",
+  "05",
+  "90",
+  "91",
+  "99",
+] as const;
+
+export type IdentificationType = (typeof IDENTIFICATION_TYPES)[number];
+
+const IDENTIFICATION_WITHOUT_CODE: readonly string[] = ["91", "99"];
+const IDENTIFICATION_CODES_MAX = 500;
+
+/** identProd: how the units of an NF-e line are identified. Send code or codes, not both. */
+export interface ProductIdentification {
+  /** tpIdentProd: 01 RENAVAM, 02 TIE/PRPM, 03 RAB, 04 IMEI, 05 serial number, 90 numbering from the manufacturer or a public body, 91 other proof, 99 no identification control. */
+  type?: IdentificationType;
+  /** cIdentProd, 2 to 50 characters. Required with any type other than 91 and 99. */
+  code?: string;
+  /** cIdentProd for a line with several units, such as one IMEI per phone: 1 to 500 codes of 2 to 50 characters. */
+  codes?: string[];
+  /** indAutomotor: whether the good is a motor vehicle. */
+  automotive?: boolean;
+}
+
 const SIMPLES_ACTIVITIES = ["01", "02", "03", "04", "90"] as const;
 
 export type SimplesActivity = (typeof SIMPLES_ACTIVITIES)[number];
@@ -146,6 +174,90 @@ function fuelJSON(fuel: FuelFields): Record<string, unknown> {
     const value = fuel[key as keyof FuelFields];
     if (value !== undefined && value !== null) out[wire] = value;
   }
+  return out;
+}
+
+function identificationCode(path: string, value: unknown): string {
+  const code = typeof value === "string" ? value.trim() : "";
+
+  if ([...code].length < 2 || [...code].length > 50) {
+    throw new ValidationError(`${path} must be 2 to 50 characters`);
+  }
+
+  return code;
+}
+
+function productIdentificationJSON(
+  identification: ProductIdentification
+): Record<string, unknown> {
+  const { type, code, codes, automotive } = identification ?? {};
+
+  if (type !== undefined && !IDENTIFICATION_TYPES.includes(type)) {
+    throw new ValidationError(
+      `productIdentification.type must be one of ${IDENTIFICATION_TYPES.join(", ")}`
+    );
+  }
+
+  if (code !== undefined && codes !== undefined) {
+    throw new ValidationError(
+      "send productIdentification.code or codes, not both"
+    );
+  }
+
+  if (automotive !== undefined && typeof automotive !== "boolean") {
+    throw new ValidationError(
+      "productIdentification.automotive must be a boolean"
+    );
+  }
+
+  if (
+    type === undefined &&
+    code === undefined &&
+    codes === undefined &&
+    automotive === undefined
+  ) {
+    throw new ValidationError(
+      "productIdentification needs at least one of type, code, codes and automotive"
+    );
+  }
+
+  const out: Record<string, unknown> = {};
+
+  if (type !== undefined) out.type = type;
+
+  if (code !== undefined) {
+    out.code = identificationCode("productIdentification.code", code);
+  }
+
+  if (codes !== undefined) {
+    if (
+      !Array.isArray(codes) ||
+      codes.length < 1 ||
+      codes.length > IDENTIFICATION_CODES_MAX
+    ) {
+      throw new ValidationError(
+        `productIdentification.codes must be an array of 1 to ${IDENTIFICATION_CODES_MAX} codes`
+      );
+    }
+
+    out.codes = codes.map((entry, index) =>
+      identificationCode(`productIdentification.codes[${index}]`, entry)
+    );
+  }
+
+  if (
+    type !== undefined &&
+    !IDENTIFICATION_WITHOUT_CODE.includes(type) &&
+    code === undefined &&
+    codes === undefined
+  ) {
+    throw new ValidationError(
+      `productIdentification.code or codes is required with type ${type}; only types 91 and 99 go without one`
+    );
+  }
+
+  if (automotive !== undefined) out.automotive = automotive;
+
   return out;
 }
 
@@ -233,6 +345,8 @@ export interface ProductFields {
   netAmount?: number;
   /** DFeReferenciado: the item of another document this line refers to. NF-e only. */
   referencedDocument?: ReferencedDocument;
+  /** identProd: how the units of the line are identified. NF-e only; production refuses it before 2026-12-14. Not with fuel, recopiNumber or a veicProd, med, arma or comb extra group. */
+  productIdentification?: ProductIdentification;
 
   serviceCode?: string;
   /** NFS-e: NBS code of the service, nine digits or dotted. Item-level; the API requires it with ibsCbs. */
@@ -370,6 +484,7 @@ export class Product {
   netUnitPrice?: number;
   netAmount?: number;
   referencedDocument?: ReferencedDocument;
+  productIdentification?: ProductIdentification;
 
   serviceCode?: string;
   nbs?: string;
@@ -506,6 +621,10 @@ export class Product {
       referencedDocumentJSON(fields.referencedDocument);
     }
 
+    if (fields.productIdentification !== undefined) {
+      productIdentificationJSON(fields.productIdentification);
+    }
+
     if (fields.fuel !== undefined) {
       const missing = FUEL_REQUIRED.filter((key) => !fields.fuel?.[key]);
       if (missing.length > 0) {
@@ -557,6 +676,7 @@ export class Product {
     this.netUnitPrice = fields.netUnitPrice;
     this.netAmount = fields.netAmount;
     this.referencedDocument = fields.referencedDocument;
+    this.productIdentification = fields.productIdentification;
 
     this.serviceCode = fields.serviceCode;
     this.nbs = fields.nbs;
@@ -598,6 +718,12 @@ export class Product {
 
     if (this.referencedDocument) {
       br.referenced_document = referencedDocumentJSON(this.referencedDocument);
+    }
+
+    if (this.productIdentification) {
+      br.product_identification = productIdentificationJSON(
+        this.productIdentification
+      );
     }
 
     if (Object.keys(br).length > 0) {
