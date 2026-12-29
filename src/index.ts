@@ -8,6 +8,8 @@ export type {
   IssueRequest,
   PageQuery,
 } from "./client";
+export { OAuth } from "./oauth";
+export type { OAuthLock, OAuthOptions, OAuthTokens } from "./oauth";
 export { Clients } from "./clients";
 export type {
   ClientChanges,

@@ -950,6 +950,44 @@ await me.markAllNotificationsRead();
 
 The answers cover only the companies the token was granted, and no `company` is named. `profile()` and `account()` need `account:read`, the usage, plans, ledger and credit packs `billing:read`, the notifications `notifications`. The ledger is empty unless the user owns the account.
 
+## OAuth2 and token renewal
+
+An API key or fixed token is passed as `apiKey` and sent as is. A connected app
+signs in with OAuth2 instead: pass an `OAuth` credential as `apiKey` and the SDK
+keeps the access token fresh.
+
+```ts
+import { Invoice, OAuth } from "@stackin-io/stackin-node-sdk";
+
+const oauth = new OAuth({
+  clientId: "your-client-id",
+  refreshToken: saved.refreshToken,
+  accessToken: saved.accessToken, // optional
+  expiresAt: saved.expiresAt, // optional, a Date
+  onRefresh: async ({ accessToken, refreshToken, expiresAt }) => {
+    await save({ accessToken, refreshToken, expiresAt });
+  },
+});
+
+const client = new Invoice({ apiKey: oauth });
+```
+
+The access token is renewed through `POST /oauth/token` (`grant_type=refresh_token`,
+a public client, no secret) when none is held or under 60 seconds remain, and
+once on a `401`, after which the request is repeated once. A fixed key is never
+repeated. Each renewal rotates the refresh token: the old one stops working, so
+persist the new pair in `onRefresh`, which runs before the request goes out. With
+an `accessToken` and no `expiresAt` the token is used until the API refuses it.
+
+`baseUrl` is the auth server and defaults to the client's host. `lock` takes an
+`OAuthLock` (`acquire()` and `release()`) that serializes the renewal; the default
+holds within the process, so supply one backed by a shared store when several
+processes use the same refresh token. `getAccessToken()` returns the token in force.
+
+A refused renewal (`invalid_grant`, a revoked or reused token) raises an `APIError`
+with the API's message. The tokens never appear in errors, `String()`, `util.inspect`
+or `JSON.stringify`.
+
 ## One credential, several companies
 
 An API key is one company and needs nothing here. A credential that covers several companies (an OAuth connection) has to say which one each call acts on, by company id (UUID) or CNPJ — punctuation is ignored. Set it on the client, or per call; the call's wins. It goes out as the `X-Stackin-Company` header, on every request, lookups included. Unset, no header is sent and the request is exactly what it was before.

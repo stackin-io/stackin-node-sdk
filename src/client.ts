@@ -25,6 +25,7 @@ import {
 } from "./errors";
 import { NFE_ACCESS_KEY } from "./access-key";
 import { nfseDetailsPayload, type NfseDetails } from "./nfse";
+import { OAuth } from "./oauth";
 import { segment } from "./segment";
 import {
   termsPayload,
@@ -90,7 +91,8 @@ const REQUIRED_ABROAD_ADDRESS_FIELDS: Array<keyof Address> = [
 ];
 
 export interface ClientOptions {
-  apiKey?: string;
+  /** An API key or token, sent as is, or an OAuth credential that renews itself. */
+  apiKey?: string | OAuth;
   baseUrl?: string;
   environment?: Environment;
   timeoutMs?: number;
@@ -691,6 +693,7 @@ function typedError(
 export class Client {
   readonly baseUrl: string;
   readonly apiKey?: string;
+  readonly oauth?: OAuth;
   readonly timeoutMs: number;
   readonly country: string;
   readonly company?: string;
@@ -701,23 +704,33 @@ export class Client {
       options.baseUrl,
       options.environment
     ).replace(/\/+$/, "");
-    this.apiKey = options.apiKey ?? process.env.STACKIN_API_KEY;
+    const credential = options.apiKey ?? process.env.STACKIN_API_KEY;
+    if (credential instanceof OAuth) {
+      this.oauth = credential;
+    } else {
+      this.apiKey = credential;
+    }
     this.timeoutMs = options.timeoutMs ?? 30_000;
     this.country = options.country ?? "BR";
     this.company = options.company;
     this.fetchImpl = options.fetch ?? fetch;
+    if (this.oauth) {
+      this.oauth.baseUrl ??= this.baseUrl;
+      this.oauth.fetchImpl ??= options.fetch;
+    }
   }
 
   protected headers(
     idempotencyKey?: string,
     company?: string,
-    acceptLanguage?: string
+    acceptLanguage?: string,
+    token: string | undefined = this.apiKey
   ): Record<string, string> {
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
     };
-    if (this.apiKey) {
-      headers.Authorization = `Bearer ${this.apiKey}`;
+    if (token) {
+      headers.Authorization = `Bearer ${token}`;
     }
     if (idempotencyKey) {
       headers["Idempotency-Key"] = idempotencyKey;
@@ -785,6 +798,25 @@ export class Client {
     path: string,
     opts: RequestOptions = {}
   ): Promise<Response> {
+    const oauth = this.oauth;
+    if (!oauth) return this.attempt(method, path, opts, this.apiKey);
+
+    const token = await oauth.getAccessToken();
+    const response = await this.attempt(method, path, opts, token);
+    if (response.status !== 401) return response;
+
+    await response.arrayBuffer().catch(() => undefined);
+    const renewed = await oauth.refresh(token);
+
+    return this.attempt(method, path, opts, renewed);
+  }
+
+  private async attempt(
+    method: string,
+    path: string,
+    opts: RequestOptions,
+    token: string | undefined
+  ): Promise<Response> {
     let url = `${this.baseUrl}/api/v1${path}`;
     if (opts.query && Object.keys(opts.query).length > 0) {
       const params = new URLSearchParams(opts.query);
@@ -800,7 +832,8 @@ export class Client {
         headers: this.headers(
           opts.idempotencyKey,
           opts.company,
-          opts.acceptLanguage
+          opts.acceptLanguage,
+          token
         ),
         body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
         signal: controller.signal,
