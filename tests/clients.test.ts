@@ -196,6 +196,45 @@ describe("Clients.deactivate and reactivate", () => {
     expect(result).toBeUndefined();
   });
 
+  it("erases for good with permanent=true and returns nothing", async () => {
+    const result = await clients(204).erase(CLIENT_ID);
+
+    expect(calls[0].method).toBe("DELETE");
+    const url = new URL(calls[0].url);
+    expect(url.origin + url.pathname).toBe(`${BASE}/clients/${CLIENT_ID}`);
+    expect([...url.searchParams]).toEqual([["permanent", "true"]]);
+    expect(calls[0].body).toBeUndefined();
+    expect(result).toBeUndefined();
+  });
+
+  it("deactivates without the permanent flag", async () => {
+    await clients(204).deactivate(CLIENT_ID);
+
+    expect(new URL(calls[0].url).search).toBe("");
+  });
+
+  it("escapes the id of an erase as one segment", async () => {
+    await clients(204).erase("a/b c");
+
+    expect(new URL(calls[0].url).pathname).toBe("/api/v1/clients/a%2Fb%20c");
+  });
+
+  it("refuses an erase id that would leave its segment", async () => {
+    await expect(clients(204).erase("..")).rejects.toBeInstanceOf(
+      ValidationError
+    );
+    expect(calls).toHaveLength(0);
+  });
+
+  it("raises an APIError when the client is not found", async () => {
+    const error = await clients(404, { detail: "Client not found." })
+      .erase(CLIENT_ID)
+      .catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(APIError);
+    expect((error as APIError).statusCode).toBe(404);
+  });
+
   it("reactivates with is_active true", async () => {
     const reply = { id: CLIENT_ID, is_active: true };
     const result = await clients(200, reply).reactivate(CLIENT_ID);
@@ -216,9 +255,10 @@ describe("Clients company selection", () => {
     await client.create({ name: "ACME", taxId: "11222333000181" });
     await client.update(CLIENT_ID, { name: "ACME" });
     await client.deactivate(CLIENT_ID);
+    await client.erase(CLIENT_ID);
     await client.reactivate(CLIENT_ID);
 
-    expect(calls).toHaveLength(6);
+    expect(calls).toHaveLength(7);
     for (const call of calls) {
       expect(call.headers[COMPANY_HEADER]).toBe("11222333000181");
     }

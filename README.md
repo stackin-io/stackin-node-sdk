@@ -798,6 +798,7 @@ const id = String(acme.id);
 await clients.update(id, { phone: "+5511999999999", notes: null }); // null clears
 await clients.deactivate(id); // kept, hidden from list()
 await clients.reactivate(id);
+await clients.erase(id); // gone for good (erasure request)
 
 await new Invoice({ apiKey: "..." }).issue({
   documentType: DocumentType.NFSE,
@@ -811,7 +812,8 @@ await new Invoice({ apiKey: "..." }).issue({
 - On `issue()`, the client fills whichever of `clientName`, `taxId`, `foreignId` and `recipientAddress` are left out; the ones given win. The client's e-mail and phone likewise fill `clientEmail` and `clientPhone` when left out. With `clientId` none of those four is required by the SDK: the API checks the merged request. A deactivated client is refused there (422) until it is reactivated.
 - `updateClient: true` on `issue()` rewrites an existing client with that request's recipient data. Left out, the issuance only counts one more use of it.
 - `clientEmail` and `clientPhone` on `issue()` are the recipient's contact (e-mail; 8 to 15 digits with an optional leading `+`, the API drops spaces, dots, dashes and parentheses). They are saved on the Stackin client created after a successful issuance, and on an existing client only with `updateClient: true` (only the ones sent). They are also kept on the invoice and sent again on a reissue (which does not touch the client), and written into the fiscal document: NF-e `dest/email` (up to 60 characters) and `dest/enderDest/fone` (digits only, up to 14, only with a `recipientAddress`); NFS-e `toma/email` (up to 80) and `toma/fone` (up to 20 digits). The phone goes out digits only, area code first; a `+55` is dropped unless the recipient is abroad. A value the layout cannot carry (too long, an e-mail with characters beyond Latin-1) is left out of the document and the issuance goes on. Left out of the request when unset.
-- Reading needs `invoice:read`; creating, editing and deactivating need `invoice:issue`. `company` works here as on `Invoice`, on the client or per call.
+- `erase()` sends `DELETE /clients/{id}?permanent=true` and removes the saved client for good, active or not: its name, tax id, contacts, address and notes go, and it cannot be brought back. Documents already issued keep their own copy of the recipient. `deactivate()` is unchanged and never sends the flag.
+- Reading needs `invoice:read`; creating, editing, deactivating and erasing need `invoice:issue`. `company` works here as on `Invoice`, on the client or per call.
 
 ## Catalog items
 
