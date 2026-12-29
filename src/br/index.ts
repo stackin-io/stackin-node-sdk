@@ -3,8 +3,10 @@ export type {
   FuelFields,
   IbsCbsFields,
   IbsCbsSimplesNational,
+  IdentificationType,
   PresumedCredit,
   ProductFields,
+  ProductIdentification,
   ReferencedDocument,
   SimplesActivity,
 } from "./product";
