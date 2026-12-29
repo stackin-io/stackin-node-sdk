@@ -1,5 +1,10 @@
 # Changelog
 
+## v0.39.0 — 2026-12-29
+
+### Features
+- **clients:** add erase to delete a saved client for good (#103)
+
 ## v0.38.0 — 2026-12-29
 
 ### Features
