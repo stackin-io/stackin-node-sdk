@@ -87,7 +87,7 @@ function wireBody(fields: object, keepNull: boolean): Record<string, unknown> {
  *
  * Company data, like everything on Invoice, so every call takes a
  * company over the client's own. Reading needs invoice:read; creating,
- * editing and deactivating need invoice:issue.
+ * editing, deactivating and erasing need invoice:issue.
  */
 export class Clients extends Client {
   constructor(options: ClientOptions = {}) {
@@ -162,6 +162,19 @@ export class Clients extends Client {
     options: CompanyOption = {}
   ): Promise<void> {
     await this.send("DELETE", `/clients/${segment(clientId)}`, {
+      company: options.company,
+    });
+  }
+
+  /**
+   * Erases a client for good, active or not; it cannot be brought
+   * back. For an erasure request: the client's name, tax id,
+   * contacts, address and notes go. Documents already issued keep
+   * their own copy of the recipient.
+   */
+  async erase(clientId: string, options: CompanyOption = {}): Promise<void> {
+    await this.send("DELETE", `/clients/${segment(clientId)}`, {
+      query: { permanent: "true" },
       company: options.company,
     });
   }
