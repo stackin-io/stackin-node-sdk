@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.38.0 — 2026-12-29
+
+### Features
+- **oauth:** renew OAuth2 access tokens from a rotating refresh token (#100)
+
+### Chores
+- **platform:** restore platform.toml (#94) (#98)
+
 ## v0.37.0 — 2026-12-27
 
 ### Bug Fixes
