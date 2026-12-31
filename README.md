@@ -483,7 +483,7 @@ they are numbered for you.
 
 **NF-e only.** NFS-e has no correction letter — cancel and reissue an NFS-e
 instead. The access key already tells them apart (an NF-e access key is 44
-characters, an NFS-e key 50 digits), so `correct()` refuses a key that is not
+characters, an NFS-e key 50 characters), so `correct()` refuses a key that is not
 an NF-e access key locally, before the call, with a `ValidationError`:
 `correct is NFe only. NFSe has no correction letter — cancel and reissue
 instead.` An NF-e key is all digits except the issuer CNPJ's first 12

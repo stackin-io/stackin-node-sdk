@@ -1151,7 +1151,7 @@ export class Invoice extends Client {
    * Files a correction letter (CC-e) against an authorized NF-e.
    *
    * NF-e only. A key that is not an NF-e access key (44 characters;
-   * an NFS-e key has 50 digits) is refused locally with a
+   * an NFS-e key has 50 characters) is refused locally with a
    * ValidationError, before the call. An NF-e key sent with
    * documentType NFSE, or one for a document the API does not hold,
    * still comes back from the API as a 409 APIError.
