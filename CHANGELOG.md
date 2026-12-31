@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.39.1 — 2026-12-31
+
+### Bug Fixes
+- **nfse:** accept NFS-e access keys with letters (#108)
+- **br:** export IdentificationType and ProductIdentification from the barrel (#105) (#106)
+
 ## v0.39.0 — 2026-12-29
 
 ### Features
