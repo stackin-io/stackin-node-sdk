@@ -532,6 +532,60 @@ describe("the nfse object", () => {
   });
 });
 
+describe("the NFS-e access key", () => {
+  const PREFIX = "35503081211222333000181";
+  const naming = (key: string) => ({
+    nfse: {
+      substitution: { accessKey: key, reasonCode: "01" },
+      deductions: {
+        documents: [
+          {
+            type: 1,
+            nfseKey: key,
+            issueDate: "2026-01-01",
+            totalAmount: 1,
+            deductedAmount: 1,
+          },
+        ],
+      },
+    },
+    items: [
+      service({
+        ibsCbs: {
+          cst: "000",
+          classification: "000001",
+          operation_indicator: "100301",
+          referenced_nfse: [key],
+        },
+      }),
+    ],
+  });
+
+  it.each([`${PREFIX}${"0".repeat(27)}`, `${PREFIX}${"0".repeat(22)}A1B24`])(
+    "goes out as %s",
+    async (key) => {
+      const body = await sent(naming(key));
+
+      expect(body.nfse.substitution.access_key).toBe(key);
+      expect(body.nfse.deductions.documents[0].nfse_key).toBe(key);
+      expect(body.items[0].product.br.ibs_cbs.referenced_nfse).toEqual([key]);
+    }
+  );
+
+  it.each([
+    `${PREFIX}${"0".repeat(22)}a1b24`,
+    `${PREFIX}${"0".repeat(22)}A1B2C`,
+    `${PREFIX}${"0".repeat(21)}XA1B24`,
+    `${PREFIX}${"0".repeat(21)}A1B24`,
+  ])("is refused as %s", async (key) => {
+    await expect(
+      sent({ nfse: { substitution: { accessKey: key, reasonCode: "01" } } })
+    ).rejects.toThrow("substitution.accessKey");
+
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("the NFS-e IBS/CBS group", () => {
   const group = {
     cst: "000",

@@ -558,7 +558,8 @@ interface Field {
 type Spec = Record<string, Field>;
 
 const AMOUNT_MAX = Number("999999999999999.99");
-const NFSE_KEY = /^[0-9]{6}[0-9A-Z]{14}[0-9]{30}$/;
+const NFSE_KEY =
+  /^(?:[0-9]{6}[0-9A-Z]{14}[0-9]{30}|[0-9]{9}[0-9A-Z]{14}[0-9]{22}[0-9A-Z]{4}[0-9])$/;
 const NFE_KEY = /^[0-9]{6}[0-9A-Z]{14}[0-9]{24}$/;
 const IBGE = /^\d{7}$/;
 const ISO2 = /^[A-Z]{2}$/;
