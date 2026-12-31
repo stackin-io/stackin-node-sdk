@@ -253,6 +253,38 @@ new br.Product({
 
 `nbs` is the NBS code of the service (nine digits or dotted), a field of the line beside `serviceCode`, not of `product`. NFS-e only. The API requires it on a line that carries `ibsCbs` (`NBS_REQUIRED`) and refuses an unknown code (`NBS_UNKNOWN`), both as an ordinary `APIError`; the SDK sends it as given and leaves it out when unset. Catalog items take `nbs`, `municipalServiceCode` and `internalCode` too (`items.upsert`, `items.update`).
 
+### NF-e transport and carrier
+
+`transport` on `issue()` and `validate()` is NF-e only and left out of the body when unset. `freightMode` is `"0"`, `"1"`, `"2"`, `"3"`, `"4"` or `"9"` (modFrete); `carrier` writes `transp/transporta` from API 0.128.0 on:
+
+```ts
+await client.issue({
+  ...request,
+  transport: {
+    freightMode: "0",
+    carrier: {
+      taxId: "11222333000181",
+      name: "Transportes Exemplo Ltda",
+      stateRegistration: "251234567",
+      address: "Rua das Cargas, 100, Centro",
+      city: "Joinville",
+      state: "SC",
+    },
+  },
+});
+```
+
+| Field | Wire name | What it is |
+|---|---|---|
+| `carrier.taxId` | `tax_id` | CNPJ or CPF, with or without punctuation. Left out for a carrier abroad (`state` `"EX"`). |
+| `carrier.name` | `name` | 2 to 60 characters. |
+| `carrier.stateRegistration` | `state_registration` | 2 to 14 digits, or `ISENTO`. Needs `state`. |
+| `carrier.address` | `address` | One line, 1 to 60 characters. |
+| `carrier.city` | `city` | 1 to 60 characters. |
+| `carrier.state` | `state` | One of the 27 states, or `EX`. |
+
+Every carrier field is optional and the unset ones are left out; an empty `carrier` is a `ValidationError` before the request. Nothing is inferred. The API answers `CARRIER_STATE_REQUIRED` (`stateRegistration` without `state`), `CARRIER_NOT_ALLOWED_WITHOUT_TRANSPORT` (`freightMode` `"9"`), `CARRIER_IS_NOT_THE_SENDER` (`freightMode` `"3"` with another carrier than the sender) and `CARRIER_IS_NOT_THE_RECEIVER` (`freightMode` `"4"` with another carrier than the recipient).
+
 ### NF-e fields of the tax reform
 
 These optional fields mirror the ones the API takes for the tax reform; each is left out of the body when unset, and the SDK sends only what you set. Every one is NF-e only. The API accepts them in homologation, except `supplyPlaceIndicator`; in production `issuerIbsCbsRegime`, `paymentLinks`, `simplesActivity`, `netUnitPrice`, `netAmount` and `ibsCbs.simples_national` are refused with `FIELD_NOT_IN_PRODUCTION_YET` before 2026-12-14 (Brasília). `advancePaymentKeys`, `issuerSuframaRegistration` and `referencedDocument` reach production now.
