@@ -1,5 +1,13 @@
 # Changelog
 
+## v0.40.0 — 2026-12-31
+
+### Features
+- **nfe:** accept transport.carrier on issue and validate (#113)
+
+### Docs
+- **nfe:** describe supplyPlaceIndicator as reserved (#111)
+
 ## v0.39.1 — 2026-12-31
 
 ### Bug Fixes
