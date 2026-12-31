@@ -56,6 +56,7 @@ export type {
 } from "./ibs-cbs";
 export { FREIGHT_MODES, IBS_CBS_REGIMES, PRESENCES } from "./terms";
 export type {
+  Carrier,
   FreightMode,
   IbsCbsRegime,
   Intermediary,
