@@ -255,13 +255,13 @@ new br.Product({
 
 ### NF-e fields of the tax reform
 
-These optional fields mirror the ones the API takes for the tax reform; each is left out of the body when unset, and the SDK sends only what you set. Every one is NF-e only. The API accepts all of them in homologation; in production `issuerIbsCbsRegime`, `paymentLinks`, `simplesActivity`, `netUnitPrice`, `netAmount` and `ibsCbs.simples_national` are refused with `FIELD_NOT_IN_PRODUCTION_YET` before 2026-12-14 (Brasília). `supplyPlaceIndicator`, `advancePaymentKeys`, `issuerSuframaRegistration` and `referencedDocument` reach production now.
+These optional fields mirror the ones the API takes for the tax reform; each is left out of the body when unset, and the SDK sends only what you set. Every one is NF-e only. The API accepts them in homologation, except `supplyPlaceIndicator`; in production `issuerIbsCbsRegime`, `paymentLinks`, `simplesActivity`, `netUnitPrice`, `netAmount` and `ibsCbs.simples_national` are refused with `FIELD_NOT_IN_PRODUCTION_YET` before 2026-12-14 (Brasília). `advancePaymentKeys`, `issuerSuframaRegistration` and `referencedDocument` reach production now.
 
 On `issue()` and `validate()`:
 
 | Field | Wire name | What it is |
 |---|---|---|
-| `supplyPlaceIndicator` | `supply_place_indicator` | cIndOp, six digits. `010104` and `010105` need the retirada group and are refused. |
+| `supplyPlaceIndicator` | `supply_place_indicator` | cIndOp, reserved: leave it out. The API accepts no value on an NF-e today, because the only two codes the national table allows there, `010104` and `010105`, need the `retirada` group, which the API does not write; any other code answers `SUPPLY_PLACE_NOT_ALLOWED_IN_NFE`. |
 | `advancePaymentKeys` | `advance_payment_keys` | Access keys of the NF-e that billed advance payments this one settles, 1 to 99, none twice. |
 | `issuerIbsCbsRegime` | `issuer_ibs_cbs_regime` | tpRegimeIBSCBS, as NT 2026.005 item 2.1 defines it: `"1"` a Simples Nacional issuer (CRT 1 or 2) that opted for the regular IBS/CBS regime; `"2"` a regime normal issuer (CRT 3) with a pending Simples Nacional option (CRT 1), not in the regular IBS/CBS regime; `"3"` a regime normal issuer (CRT 3) with a pending Simples Nacional option over the gross revenue sublimit (CRT 2), not in the regular regime; `"4"` a regime normal issuer (CRT 3) with a pending Simples Nacional option (moving to CRT 1 or 2) that opted for the regular regime. Left out for a Simples Nacional issuer outside the regular regime (`IBS_CBS_REGIME_DOES_NOT_FIT_CRT`). |
 | `issuerSuframaRegistration` | `issuer_suframa_registration` | ISUFEmit, 8 or 9 digits. |
@@ -284,7 +284,6 @@ await client.issue({
   clientName: "Maria Silva",
   taxId: "12345678909",
   recipientAddress,
-  supplyPlaceIndicator: "010101",
   issuerIbsCbsRegime: "2",
   paymentLinks: [
     {

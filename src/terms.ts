@@ -99,7 +99,7 @@ export interface SaleTerms {
   payments?: Payment[];
   /** vTroco: what the payments exceed the total by, at most 2 decimal places. */
   change?: number | string;
-  /** cIndOp: the place-of-supply indicator, six digits. 010104 and 010105 are refused. NF-e only. */
+  /** cIndOp, the place-of-supply indicator: reserved, leave it out: the API accepts no value today. NF-e only. */
   supplyPlaceIndicator?: string;
   /** gPagAntecipado/refNFe: access keys of the NF-e that billed advance payments this one settles, 1 to 99. NF-e only. */
   advancePaymentKeys?: string[];
