@@ -257,7 +257,7 @@ export interface IssueRequest {
   payments?: Payment[];
   /** vTroco, at most 300000.00. NF-e only. */
   change?: number | string;
-  /** cIndOp, six digits; 010104 and 010105 are refused. NF-e only. */
+  /** cIndOp, reserved, leave it out: the API accepts no value today. NF-e only. */
   supplyPlaceIndicator?: string;
   /** Access keys of the NF-e that billed advance payments this one settles, 1 to 99. NF-e only. */
   advancePaymentKeys?: string[];
