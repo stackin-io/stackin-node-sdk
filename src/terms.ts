@@ -28,10 +28,28 @@ export interface TransportVolume {
   grossWeight?: number | string;
 }
 
-/** The freight mode and the volumes carried. */
+/** The carrier (transp/transporta). Every field is optional; the API checks each. */
+export interface Carrier {
+  /** CNPJ or CPF, with or without punctuation. Left out for a carrier abroad (state EX). */
+  taxId?: string;
+  /** xNome, 2 to 60 characters. */
+  name?: string;
+  /** IE, 2 to 14 digits or ISENTO. Needs state. */
+  stateRegistration?: string;
+  /** xEnder, one line of 1 to 60 characters. */
+  address?: string;
+  /** xMun, 1 to 60 characters. */
+  city?: string;
+  /** UF: one of the 27 states, or EX. */
+  state?: string;
+}
+
+/** The freight mode, the carrier and the volumes carried. */
 export interface Transport {
   /** modFrete: 0 CIF, 1 FOB, 2 third party, 3 own transport (sender), 4 own transport (recipient), 9 none. */
   freightMode: FreightMode;
+  /** NF-e only. Refused with freightMode 9; with 3 it must be the sender, with 4 the recipient. */
+  carrier?: Carrier;
   /** Left out, the API derives one volume from the lines' weights; an empty array writes none. */
   volumes?: TransportVolume[];
 }
@@ -180,6 +198,37 @@ function volume(
   if (entry.grossWeight !== undefined) {
     out.gross_weight = checked(`${path}.grossWeight`, entry.grossWeight, 3);
   }
+  return out;
+}
+
+const CARRIER_FIELDS: Array<[keyof Carrier, string]> = [
+  ["taxId", "tax_id"],
+  ["name", "name"],
+  ["stateRegistration", "state_registration"],
+  ["address", "address"],
+  ["city", "city"],
+  ["state", "state"],
+];
+
+function carrier(entry: Carrier): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+
+  for (const [field, wire] of CARRIER_FIELDS) {
+    const value = entry?.[field];
+
+    if (value === undefined) continue;
+
+    if (typeof value !== "string") {
+      throw new ValidationError(`transport.carrier.${field} must be a string`);
+    }
+
+    out[wire] = value;
+  }
+
+  if (Object.keys(out).length === 0) {
+    throw new ValidationError("transport.carrier needs at least one field");
+  }
+
   return out;
 }
 
@@ -351,6 +400,9 @@ export function termsPayload(terms: SaleTerms): Record<string, unknown> {
     const transport: Record<string, unknown> = {
       freight_mode: terms.transport.freightMode,
     };
+    if (terms.transport.carrier !== undefined) {
+      transport.carrier = carrier(terms.transport.carrier);
+    }
     const volumes = terms.transport.volumes;
     if (volumes !== undefined) {
       transport.volumes = volumes.map((entry, index) =>

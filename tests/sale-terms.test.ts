@@ -409,3 +409,92 @@ describe("catalog item weights and IBS/CBS", () => {
     expect(calls).toHaveLength(0);
   });
 });
+
+describe("transport carrier", () => {
+  const carrier = {
+    taxId: "11222333000181",
+    name: "Transportes Exemplo Ltda",
+    stateRegistration: "251234567",
+    address: "Rua das Cargas, 100, Centro",
+    city: "Joinville",
+    state: "SC",
+  };
+
+  const wireCarrier = {
+    tax_id: "11222333000181",
+    name: "Transportes Exemplo Ltda",
+    state_registration: "251234567",
+    address: "Rua das Cargas, 100, Centro",
+    city: "Joinville",
+    state: "SC",
+  };
+
+  it("sends the carrier on issue with snake_case keys", async () => {
+    await invoice().issue(
+      request({ transport: { freightMode: "0", carrier } })
+    );
+
+    expect(calls[0].body?.transport).toEqual({
+      freight_mode: "0",
+      carrier: wireCarrier,
+    });
+  });
+
+  it("sends the carrier on validate", async () => {
+    await invoice().validate(
+      request({ transport: { freightMode: "0", carrier } })
+    );
+
+    expect(calls[0].body?.transport).toEqual({
+      freight_mode: "0",
+      carrier: wireCarrier,
+    });
+  });
+
+  it("leaves out the carrier fields that are unset", async () => {
+    await invoice().issue(
+      request({
+        transport: {
+          freightMode: "1",
+          carrier: { name: "Transportadora Exterior", state: "EX" },
+        },
+      })
+    );
+
+    expect(calls[0].body?.transport).toEqual({
+      freight_mode: "1",
+      carrier: { name: "Transportadora Exterior", state: "EX" },
+    });
+  });
+
+  it("leaves the carrier out when unset", async () => {
+    await invoice().issue(request({ transport: { freightMode: "9" } }));
+
+    expect(calls[0].body?.transport).toEqual({ freight_mode: "9" });
+  });
+
+  it("refuses an empty carrier before the request", async () => {
+    await expect(
+      invoice().issue(
+        request({ transport: { freightMode: "0", carrier: {} } })
+      )
+    ).rejects.toThrow(
+      new ValidationError("transport.carrier needs at least one field")
+    );
+    expect(calls).toHaveLength(0);
+  });
+
+  it("refuses a carrier field that is not a string", async () => {
+    await expect(
+      invoice().issue(
+        request({
+          transport: {
+            freightMode: "0",
+            carrier: { name: 5 as unknown as string },
+          },
+        })
+      )
+    ).rejects.toThrow(/transport.carrier.name must be a string/);
+    expect(calls).toHaveLength(0);
+  });
+});
