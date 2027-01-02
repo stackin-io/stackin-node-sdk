@@ -4,6 +4,7 @@ import { basename } from "node:path";
 import { Client, ClientOptions, CompanyOption } from "./client";
 import { priceString } from "./br/product";
 import { segment } from "./reference";
+import { InvoiceError } from "./errors";
 import { checked } from "./terms";
 
 /** Goods (NF-e) or services (NFS-e). */
@@ -212,8 +213,10 @@ export interface ItemImageUpload extends CompanyOption {
   contentType?: string;
 }
 
-/** How addImageUrl asks the API to download an image. */
-/** The url itself must be https on port 443, at most 2048 characters. */
+/**
+ * How addImageUrl asks the API to download an image. The url itself must
+ * be https on port 443, at most 2048 characters.
+ */
 export interface ItemImageUrl extends CompanyOption {
   /** Where the image came from; manual when left out. */
   source?: ItemImageSource;
@@ -492,15 +495,18 @@ export class Items extends Client {
 
   private async imageSaved(response: Response): Promise<ItemImageSaved> {
     const text = await response.text();
-    let body: Record<string, unknown> = {};
-    if (text) {
-      try {
-        body = JSON.parse(text) as Record<string, unknown>;
-      } catch {
-        body = {};
-      }
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      throw new InvoiceError("unexpected response: expected a JSON image");
     }
-    const image = (body.result as Record<string, unknown>) ?? body;
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      throw new InvoiceError("unexpected response: expected a JSON image");
+    }
+
+    const map = body as Record<string, unknown>;
+    const image = (map.result as Record<string, unknown>) ?? map;
 
     return {
       image: image as unknown as ItemImage,
@@ -524,6 +530,7 @@ async function formFile(
       options.filename ?? basename(file),
     ];
   }
+
   if (file instanceof Blob) {
     const named = (file as { name?: string }).name;
 

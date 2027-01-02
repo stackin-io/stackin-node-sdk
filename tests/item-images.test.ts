@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   APIError,
   COMPANY_HEADER,
+  InvoiceError,
   ItemImageLimitReachedError,
   ItemImageNotFoundError,
   ItemImagesUnavailableError,
@@ -247,6 +248,19 @@ describe("Items images", () => {
       .addImage(ITEM_ID, new Uint8Array([1]))
       .catch((e: unknown) => e);
     expect((big as APIError).statusCode).toBe(413);
+  });
+
+  it("refuses a non-JSON answer to a send", async () => {
+    const client = new Items({
+      apiKey: "k",
+      baseUrl: "https://sdk.test",
+      fetch: (async () =>
+        new Response("<html>", { status: 201 })) as unknown as typeof fetch,
+    });
+
+    await expect(
+      client.addImageUrl(ITEM_ID, "https://cdn.test/a.jpg")
+    ).rejects.toBeInstanceOf(InvoiceError);
   });
 
   it("surfaces the rate limit", async () => {

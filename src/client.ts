@@ -845,6 +845,7 @@ export class Client {
       opts.acceptLanguage,
       token
     );
+
     if (opts.form) delete headers["Content-Type"];
 
     try {
