@@ -881,6 +881,18 @@ await new Invoice({ apiKey: "..." }).issue({
 });
 ```
 
+Each item holds up to 10 images, one of them the primary. Reading the gallery needs `product:read` or `service:read`; sending, ordering, choosing the primary and removing need `product:write` or `service:write`, by the item's kind.
+
+```ts
+const gallery = await items.images(item.id); // { enabled, max_images, max_file_bytes, data: [...] }
+const { image, created } = await items.addImage(item.id, "./photo.jpg", { isPrimary: true });
+await items.addImage(item.id, bytes, { filename: "photo.png", contentType: "image/png" });
+await items.addImageUrl(item.id, "https://cdn.example.com/photo.jpg", { source: "nuvemshop", externalReference: "variant-1" });
+await items.orderImages(item.id, [second.id, first.id]); // every id, once
+await items.setPrimaryImage(item.id, second.id);
+await items.deleteImage(item.id, first.id);
+```
+
 - `create()` is `POST /items`, an upsert, and answers the item alone; `upsert()` takes the same fields and answers `{ item, created }`: `created` is `true` for a 201 and `false` when an existing item was updated (200). The item keeps its `source` and `isActive`; `source` (`manual`, `import`, `nuvemshop`, `invoice`) only counts when the item is created.
 - `unitPrice` takes a number or a decimal string (up to 10 places) and is sent as a decimal string, so `"18.9000000001"` keeps every digit. A key `create()`/`update()` does not know throws instead of being dropped.
 - `list()` filters by `kind`, `search` (description, code or externalReference; digits also match `ncm` and `gtin`), `source` and `isActive` (the API lists active items when it is left out), and pages with `limit`/`offset`. `sortBy` takes `description`, `code`, `unit_price`, `last_used_at`, `created_at` or `uses_count`.
@@ -1053,6 +1065,7 @@ await client.consult("ACCESS_KEY...", {
 - `ClientAlreadyExistsError` (409, an `APIError`) — `Clients.create()` or `update()` with a `taxId` or `foreignId` the company already has on another client. `clientId` names that client.
 - `ClientInactiveError` (422, an `APIError`) — `issue()` with the `clientId` of a deactivated client. `clientId` names it; reactivate it first.
 - `ClientNotFoundError` (404, an `APIError`) — a `clientId` the company has no client for. `clientId` names it.
+- `ItemImageNotFoundError` (404), `ItemImageLimitReachedError` (409) and `ItemImagesUnavailableError` (503, images switched off: `images()` answers `enabled: false`) — `APIError` subclasses raised by the image methods. Type, size and dimension refusals (413, 422) arrive as a plain `APIError` with `code`, such as `ITEM_IMAGE_UNSUPPORTED_TYPE`. A `url` on an image is signed and lasts one hour: read the item again instead of storing it. Sending is limited to 120 requests per minute per company (`RateLimitedError`).
 - `ItemAlreadyExistsError` (409, an `APIError`) — `Items.create()`, `upsert()` or `update()` with a `code` or `externalReference` another item already has (a deactivated item still holds its code). `itemId` names it and `field` says which collided.
 - `ItemNotFoundError` (404, an `APIError`) — an `itemId` the company has no item for. `itemId` names it.
 - `ItemInactiveError` (422, an `APIError`) — `issue()` with the `itemId` of a deactivated item; reactivate it first.

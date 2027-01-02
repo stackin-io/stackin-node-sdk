@@ -11,6 +11,9 @@ import {
   InsufficientPermissionError,
   InvoiceError,
   ItemAlreadyExistsError,
+  ItemImageLimitReachedError,
+  ItemImageNotFoundError,
+  ItemImagesUnavailableError,
   ItemInactiveError,
   ItemKindMismatchError,
   ItemNotFoundError,
@@ -512,6 +515,7 @@ function validateNfeAddress(address: Address | undefined): void {
 
 interface RequestOptions {
   body?: unknown;
+  form?: FormData;
   query?: Record<string, string>;
   idempotencyKey?: string;
   acceptLanguage?: string;
@@ -675,6 +679,15 @@ function typedError(
   if (status === 422 && detail.code === "ITEM_TAX_REGIME_MISMATCH") {
     return new ItemTaxRegimeMismatchError(status, message, itemId, index);
   }
+  if (status === 404 && detail.code === "ITEM_IMAGE_NOT_FOUND") {
+    return new ItemImageNotFoundError(status, message, itemId);
+  }
+  if (status === 409 && detail.code === "ITEM_IMAGE_LIMIT_REACHED") {
+    return new ItemImageLimitReachedError(status, message, itemId);
+  }
+  if (status === 503 && detail.code === "ITEM_IMAGES_UNAVAILABLE") {
+    return new ItemImagesUnavailableError(status, message);
+  }
   if (status === 409 && detail.code === "RECEIVED_XML_NOT_AVAILABLE") {
     return new ReceivedXmlNotAvailableError(status, message);
   }
@@ -826,16 +839,21 @@ export class Client {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), this.timeoutMs);
 
+    const headers = this.headers(
+      opts.idempotencyKey,
+      opts.company,
+      opts.acceptLanguage,
+      token
+    );
+    if (opts.form) delete headers["Content-Type"];
+
     try {
       return await this.fetchImpl(url, {
         method,
-        headers: this.headers(
-          opts.idempotencyKey,
-          opts.company,
-          opts.acceptLanguage,
-          token
-        ),
-        body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+        headers,
+        body:
+          opts.form ??
+          (opts.body !== undefined ? JSON.stringify(opts.body) : undefined),
         signal: controller.signal,
       });
     } catch (err) {

@@ -1,3 +1,6 @@
+import { readFile } from "node:fs/promises";
+import { basename } from "node:path";
+
 import { Client, ClientOptions, CompanyOption } from "./client";
 import { priceString } from "./br/product";
 import { segment } from "./reference";
@@ -42,6 +45,10 @@ export interface CatalogItem {
   nbs: string | null;
   municipal_service_code: string | null;
   internal_code: string | null;
+  /** The gallery in order; each url is signed and lasts one hour. */
+  images: ItemImage[];
+  /** The primary image's signed url, null when there is none or it cannot be signed. */
+  primary_image_url: string | null;
   is_active: boolean;
   uses_count: number;
   last_used_at: string | null;
@@ -150,6 +157,69 @@ export interface ItemSaved {
   item: CatalogItem;
   /** true for a 201 (created), false for a 200 (an existing item updated). */
   created: boolean;
+}
+
+/** Where an image came from. */
+export type ItemImageSource =
+  "manual" | "nuvemshop" | "yampi" | "wix" | "shopify" | "woocommerce";
+
+/** One image of an item, as the API returns it. */
+export interface ItemImage {
+  id: string;
+  /** Signed, valid for one hour, null while it cannot be signed: read the item again, never store it. */
+  url: string | null;
+  content_type: string;
+  size: number;
+  width: number;
+  height: number;
+  position: number;
+  is_primary: boolean;
+  source: ItemImageSource;
+  external_reference: string | null;
+  /** SHA-256, hex, of the stored file. */
+  checksum: string;
+  created_at: string;
+}
+
+/** An item's gallery and the limits the API applies to it. */
+export interface ItemImageList {
+  /** false when images are switched off: sending and removing answer 503. */
+  enabled: boolean;
+  max_images: number;
+  max_file_bytes: number;
+  max_url_bytes: number;
+  content_types: string[];
+  data: ItemImage[];
+}
+
+/** What addImage and addImageUrl answer: the image, and whether this call created it. */
+export interface ItemImageSaved {
+  image: ItemImage;
+  /** true for a 201, false for a 200 (the item already held this image). */
+  created: boolean;
+}
+
+/** An image to send: a file path, or the bytes. */
+export type ItemImageFile = string | Uint8Array | Blob;
+
+/** How addImage sends the file. */
+export interface ItemImageUpload extends CompanyOption {
+  /** Makes it the primary image. */
+  isPrimary?: boolean;
+  /** The file name sent with bytes; a path keeps its own. */
+  filename?: string;
+  /** The content type sent with bytes. The API judges the bytes anyway. */
+  contentType?: string;
+}
+
+/** How addImageUrl asks the API to download an image. */
+/** The url itself must be https on port 443, at most 2048 characters. */
+export interface ItemImageUrl extends CompanyOption {
+  /** Where the image came from; manual when left out. */
+  source?: ItemImageSource;
+  /** The image's id in the system it came from, 1 to 255 characters. */
+  externalReference?: string;
+  isPrimary?: boolean;
 }
 
 const WIRE_NAMES: Record<string, string> = {
@@ -323,4 +393,145 @@ export class Items extends Client {
   ): Promise<CatalogItem> {
     return this.update(itemId, { isActive: true }, options);
   }
+
+  /**
+   * The item's gallery and limits. Reading needs product:read or
+   * service:read, by the item's kind.
+   */
+  async images(
+    itemId: string,
+    options: CompanyOption = {}
+  ): Promise<ItemImageList> {
+    return (await this.request("GET", this.imagesPath(itemId), {
+      company: options.company,
+    })) as unknown as ItemImageList;
+  }
+
+  /**
+   * Sends an image file, as a path or as bytes. Answers { image, created }:
+   * created is false when the item already held the same image.
+   * Type, size and dimensions are the API's to judge.
+   */
+  async addImage(
+    itemId: string,
+    file: ItemImageFile,
+    options: ItemImageUpload = {}
+  ): Promise<ItemImageSaved> {
+    const form = new FormData();
+    form.append("file", ...(await formFile(file, options)));
+    form.append("is_primary", String(options.isPrimary ?? false));
+
+    return this.imageSaved(
+      await this.send("POST", this.imagesPath(itemId), {
+        form,
+        company: options.company,
+      })
+    );
+  }
+
+  /** Asks the API to download an image from a URL. Answers like addImage. */
+  async addImageUrl(
+    itemId: string,
+    url: string,
+    options: ItemImageUrl = {}
+  ): Promise<ItemImageSaved> {
+    return this.imageSaved(
+      await this.send("POST", `${this.imagesPath(itemId)}/url`, {
+        body: {
+          url,
+          source: options.source ?? "manual",
+          external_reference: options.externalReference ?? null,
+          is_primary: options.isPrimary ?? false,
+        },
+        company: options.company,
+      })
+    );
+  }
+
+  /** Sets the gallery's order: every image id, once. Answers the gallery. */
+  async orderImages(
+    itemId: string,
+    imageIds: string[],
+    options: CompanyOption = {}
+  ): Promise<ItemImageList> {
+    return (await this.request("PUT", `${this.imagesPath(itemId)}/order`, {
+      body: { image_ids: imageIds },
+      company: options.company,
+    })) as unknown as ItemImageList;
+  }
+
+  /** Makes an image the primary one. Answers the gallery. */
+  async setPrimaryImage(
+    itemId: string,
+    imageId: string,
+    options: CompanyOption = {}
+  ): Promise<ItemImageList> {
+    return (await this.request(
+      "PUT",
+      `${this.imagesPath(itemId)}/${segment(imageId)}/primary`,
+      { company: options.company }
+    )) as unknown as ItemImageList;
+  }
+
+  /** Removes an image; removing the primary promotes the next one. */
+  async deleteImage(
+    itemId: string,
+    imageId: string,
+    options: CompanyOption = {}
+  ): Promise<void> {
+    await this.send(
+      "DELETE",
+      `${this.imagesPath(itemId)}/${segment(imageId)}`,
+      { company: options.company }
+    );
+  }
+
+  private imagesPath(itemId: string): string {
+    return `/items/${segment(itemId)}/images`;
+  }
+
+  private async imageSaved(response: Response): Promise<ItemImageSaved> {
+    const text = await response.text();
+    let body: Record<string, unknown> = {};
+    if (text) {
+      try {
+        body = JSON.parse(text) as Record<string, unknown>;
+      } catch {
+        body = {};
+      }
+    }
+    const image = (body.result as Record<string, unknown>) ?? body;
+
+    return {
+      image: image as unknown as ItemImage,
+      created: response.status === 201,
+    };
+  }
+}
+
+async function formFile(
+  file: ItemImageFile,
+  options: ItemImageUpload
+): Promise<[Blob, string]> {
+  if (typeof file === "string") {
+    const bytes = await readFile(file);
+
+    return [
+      new Blob(
+        [bytes],
+        options.contentType ? { type: options.contentType } : {}
+      ),
+      options.filename ?? basename(file),
+    ];
+  }
+  if (file instanceof Blob) {
+    const named = (file as { name?: string }).name;
+
+    return [file, options.filename ?? named ?? "image"];
+  }
+
+  return [
+    new Blob([file], options.contentType ? { type: options.contentType } : {}),
+    options.filename ?? "image",
+  ];
 }

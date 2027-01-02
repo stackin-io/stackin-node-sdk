@@ -321,6 +321,46 @@ export class ItemTaxRegimeMismatchError extends APIError {
 }
 
 /**
+ * A 404 with detail.code ITEM_IMAGE_NOT_FOUND: the imageId names no
+ * image of this item.
+ */
+export class ItemImageNotFoundError extends APIError {
+  readonly itemId: string;
+
+  constructor(statusCode: number, detail: string, itemId: string) {
+    super(statusCode, detail);
+    this.name = "ItemImageNotFoundError";
+    this.itemId = itemId;
+  }
+}
+
+/**
+ * A 409 with detail.code ITEM_IMAGE_LIMIT_REACHED: the item already
+ * holds the most images it may. Remove one first.
+ */
+export class ItemImageLimitReachedError extends APIError {
+  readonly itemId: string;
+
+  constructor(statusCode: number, detail: string, itemId: string) {
+    super(statusCode, detail);
+    this.name = "ItemImageLimitReachedError";
+    this.itemId = itemId;
+  }
+}
+
+/**
+ * A 503 with detail.code ITEM_IMAGES_UNAVAILABLE: images are switched
+ * off or cannot be stored right now. Read the gallery's enabled flag
+ * before sending.
+ */
+export class ItemImagesUnavailableError extends APIError {
+  constructor(statusCode: number, detail: string) {
+    super(statusCode, detail);
+    this.name = "ItemImagesUnavailableError";
+  }
+}
+
+/**
  * A 409 with detail.code RECEIVED_XML_NOT_AVAILABLE: the company holds
  * only the summary of this received document. Manifest it
  * (Invoice.manifest) so the SEFAZ releases the full document, then
